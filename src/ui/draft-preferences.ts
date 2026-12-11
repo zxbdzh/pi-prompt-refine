@@ -16,15 +16,16 @@ import { PreferenceClicks } from "./preference-navigation.js";
 const DRAFT_PANEL_WIDTH = 76;
 const NOTES = 0;
 const SAVED = 1;
-const REFINE: KeyHint = ["Enter", t("Refine")];
-const TOGGLE: KeyHint = ["Space", t("Toggle")];
-const MOVE: KeyHint = ["↑↓", t("Move")];
+// Labels stay in English here; formatKeyHint translates them at render time.
+const REFINE: KeyHint = ["Enter", "Refine"];
+const TOGGLE: KeyHint = ["Space", "Toggle"];
+const MOVE: KeyHint = ["↑↓", "Move"];
 const SKILL: KeyHint = ["s", "Skills"];
 const MODEL: KeyHint = ["m", "Model"];
 const TEMPORARY: KeyHint = ["t", "Edit requirements"];
 const WORKSPACE: KeyHint = ["w", "Workspace"];
-const CANCEL: KeyHint = ["Esc", t("Cancel")];
-const BACK: KeyHint = ["Esc", t("Back")];
+const CANCEL: KeyHint = ["Esc", "Cancel"];
+const BACK: KeyHint = ["Esc", "Back"];
 const HELP: KeyHint = ["?", "Help"];
 const SAVED_REQUIREMENTS: KeyHint = ["r", "Saved requirements"];
 const REVIEW: KeyHint = ["v", "Review requirements"];
@@ -56,7 +57,7 @@ const isNote = (entry: RevisionPreference) => entry.metadata?.kind === "result";
 const isSavedRequirement = (entry: RevisionPreference) => !isNote(entry);
 
 function heading(info: ReturnType<DraftRequestOptions["model"]>, width: number, theme: Theme, focused: boolean): string {
-  const title = truncateToWidth("● Refine", width, "…");
+  const title = truncateToWidth(`● ${t("Refine")}`, width, "…");
   const name = info.selected ? singleLine(info.name) : t("No optimizer model");
   const room = Math.max(0, width - visibleWidth(title) - 2);
   const level = info.thinking === undefined ? "" : ` · ${info.thinking}`;
@@ -88,7 +89,7 @@ function statusRow(label: string, value: string, primary: KeyHint, width: number
 function draftFooter(width: number, rows: number, theme: Theme, focused: boolean): string[] {
   const twoRows = rows >= 6 || (rows >= 3 && width < 33);
   const compact = width < (twoRows ? 27 : 33);
-  const primary = !compact || width >= (twoRows ? 18 : 22) ? REFINE.join(" ") : width >= 14 ? "↵ Refine" : "↵";
+  const primary = !compact || width >= (twoRows ? 18 : 22) ? `${REFINE[0]} ${t(REFINE[1])}` : width >= 14 ? `↵ ${t("Refine")}` : "↵";
   const refine = theme.fg(focused ? "accent" : "muted", theme.bold(primary));
   const toggle: KeyHint = compact ? [TOGGLE[0], ""] : TOGGLE;
   const move: KeyHint = compact ? [MOVE[0], ""] : MOVE;
@@ -169,8 +170,8 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
     const prefix = [
       ...(summaryRoom >= 1 ? [heading(model(), cols, theme, focused)] : []),
       ...divider,
-      ...(summaryRoom >= 3 ? [statusRow("Skill", singleLine(skill() ?? ""), [SKILL[0], t("Select")], cols, theme)] : []),
-      ...(summaryRoom >= 2 ? [statusRow("Requirements", requirementSummary, [TEMPORARY[0], t("Edit")], cols, theme, [SAVED_REQUIREMENTS[0], t("Saved")])] : []),
+      ...(summaryRoom >= 3 ? [statusRow(t("Skill"), singleLine(skill() ?? ""), [SKILL[0], t("Select")], cols, theme)] : []),
+      ...(summaryRoom >= 2 ? [statusRow(t("Requirements"), requirementSummary, [TEMPORARY[0], t("Edit")], cols, theme, [SAVED_REQUIREMENTS[0], t("Saved")])] : []),
       ...(summaryRoom >= 6 ? [""] : []),
       ...(showWarning ? [warning(cols)] : []),
     ];
@@ -282,7 +283,7 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
       edge = Number(workspaceViewport(width, rows, placement, cap).framed);
       const layout = workspaceLayout(width, rows, placement, cap);
       const cols = layout.innerWidth;
-      const brand = theme.fg(focused ? "accent" : "muted", theme.bold("● Refine")) + theme.fg("muted", " ·");
+      const brand = theme.fg(focused ? "accent" : "muted", theme.bold(`● ${t("Refine")}`)) + theme.fg("muted", " ·");
       const page = view === "temporary" ? t("Temporary requirements") : view === "requirements" ? t("Full requirements") : view === "help" ? t("Help") : mode === "read" ? (view === "saved" ? t("Read requirement") : t("Read result note"))
         : mode === "search" ? t("Search") : t("This draft");
       const hints = view === "temporary" ? fittingKeyHints([CANCEL, [cols < 30 ? "^S" : "Ctrl+S", t("Save")],

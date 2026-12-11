@@ -3,17 +3,18 @@ import { canonicalShortcut, globalShortcutProblem, parseConfig, type ShortcutAct
 import { formatBindingKey } from "./key-hints.js";
 import { t } from "./i18n/index.js";
 
-export const bindingLabels = {
+// Locale is applied after this module loads, so build the labels per call.
+export const bindingLabels = (): Record<ShortcutAction, string> => ({
   optimize: t("Refine / Open"), view: t("View Refine"),
   selectModel: t("Choose optimizer model"), cycleModel: t("Cycle optimizer model"),
   restore: t("Restore original draft"), dismiss: t("Cancel refinement"),
-} satisfies Record<ShortcutAction, string>;
-export const bindingActions: readonly ShortcutAction[] = Object.keys(bindingLabels) as ShortcutAction[];
+});
+export const bindingActions: readonly ShortcutAction[] = ["optimize", "view", "selectModel", "cycleModel", "restore", "dismiss"];
 
 export const bindingHelp = (bindings: Readonly<ShortcutConfig>) => [
   t("Settings → Interface → Keyboard shortcuts"), ...bindingActions.flatMap(action => {
     const key = bindings[action];
-    return key ? [`${formatBindingKey(key)} · ${bindingLabels[action]}`] : [];
+    return key ? [`${formatBindingKey(key)} · ${bindingLabels()[action]}`] : [];
   }),
 ];
 
@@ -29,12 +30,12 @@ export function shortcutBindingProblem(bindings: Readonly<ShortcutConfig>, actio
   if (problem) return problem;
   const label = formatBindingKey(key);
   const duplicate = bindingActions.find(other => other !== action && bindings[other] && canonicalShortcut(bindings[other]!) === identity);
-  if (duplicate) return `${label} is bound to ${bindingLabels[duplicate]}.`;
+  if (duplicate) return `${label} is bound to ${bindingLabels()[duplicate]}.`;
   const owner = piBindingOwner(keys, key);
   if (owner) return `${label} is bound to Pi: ${owner}.`;
   if (!/(?:^|\+)(?:ctrl|alt|super)\+/.test(identity))
     return t("Use Ctrl, Alt or Super so the shortcut does not take over ordinary editor input.");
   const parsed = parseConfig({ version: 1, shortcuts: { ...bindings, [action]: key } });
   if (parsed.warnings.length || parsed.shortcutsMigrated || canonicalShortcut(parsed.config.shortcuts[action] ?? "") !== identity)
-    return `${label} is not supported for ${bindingLabels[action]}. Try a modified non-function key.`;
+    return `${label} is not supported for ${bindingLabels()[action]}. Try a modified non-function key.`;
 }

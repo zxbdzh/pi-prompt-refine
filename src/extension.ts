@@ -14,7 +14,7 @@ export default async function promptRefineExtension(pi: ExtensionAPI): Promise<v
   for (const [action, shortcut] of Object.entries(app.shortcuts) as [ShortcutAction, KeyId | null][]) {
     if (shortcut === null) continue;
     pi.registerShortcut(shortcut, {
-      description: `Prompt Refine: ${bindingLabels[action]}`,
+      description: `Prompt Refine: ${bindingLabels()[action]}`,
       handler: (ctx) => app.actions[action](ctx),
     });
   }

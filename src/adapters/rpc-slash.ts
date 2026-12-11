@@ -3,15 +3,16 @@ import { t } from "../i18n/index.js";
 import type { ApplicationApi, Binding, Receipt, Reply, RunDetail } from "../app/api.js";
 import { STATUS_KEY } from "../app/contracts.js";
 
-const usage = t("Usage: /refine optimize <draft>. The result opens automatically when ready.");
+// Locale is applied after this module loads, so build the copy per call.
+const usage = () => t("Usage: /refine optimize <draft>. The result opens automatically when ready.");
 const scope = (binding: Binding) => `${binding.runtimeId}.${binding.lifecycleEpoch}`;
 const resultArgs = /^result\s+(run-[1-9][0-9]{0,14})@([a-f0-9-]{36}\.[1-9][0-9]*)\s*$/i;
 const resultCommand = (binding: Binding, runId: string) => `/refine result ${runId}@${scope(binding)}`;
-const rewriteReceipt = {
+const rewriteReceipt = () => ({
   started: t("Refine started a background rewrite."),
   queued: t("Refine queued a background rewrite."),
   duplicate: t("Refine already has a rewrite run for this draft."),
-};
+});
 
 interface Presentation {
   binding: Binding;
@@ -181,7 +182,7 @@ export function createRpcSlash(deps: {
       const prefix = /^optimize(?:\r\n|\s)/i.exec(args);
       const text = prefix ? args.slice(prefix[0].length) : undefined;
       const result = resultArgs.exec(args);
-      if (!text?.trim() && !result) { ctx.ui.notify(usage, "warning"); return; }
+      if (!text?.trim() && !result) { ctx.ui.notify(usage(), "warning"); return; }
       const binding = deps.currentBinding();
       if (!binding || binding.sessionId !== ctx.sessionManager.getSessionId()) {
         ctx.ui.notify(t("Refine is not ready in this session."), "warning");
@@ -196,7 +197,7 @@ export function createRpcSlash(deps: {
       if (receipt.kind !== "ok") { ctx.ui.notify(t("Refine rejected: {code}.", { code: receipt.code }), "warning"); return; }
       const { value } = receipt;
       if (value.outcome !== "started" && value.outcome !== "queued" && value.outcome !== "duplicate") return;
-      const message = rewriteReceipt[value.outcome];
+      const message = rewriteReceipt()[value.outcome];
       ctx.ui.notify(value.runId ? `${message} The result opens automatically. To reopen, use ${resultCommand(binding, value.runId)}` : message, "info");
       if (value.runId) track(binding, value.runId, ctx);
     },

@@ -18,16 +18,17 @@ export interface ShortcutSettings {
 
 type ShortcutMode = { kind: "browse" | "discard" } | { kind: "record"; candidate?: KeyId };
 
-const compactLabels: Record<ShortcutAction, string> = {
+// Locale is applied after this module loads, so build these tables per call.
+const compactLabels = (): Record<ShortcutAction, string> => ({
   optimize: t("Refine"), view: t("View result"), dismiss: t("Cancel run"),
   selectModel: t("Choose model"), cycleModel: t("Cycle model"), restore: t("Restore draft"),
-};
-const details: Record<ShortcutAction, string> = {
+});
+const details = (): Record<ShortcutAction, string> => ({
   optimize: t("Open Refine from the Pi editor."), view: t("Review the current result."),
   dismiss: t("Cancel the current rewrite without changing the editor."),
   selectModel: t("Choose the default optimizer model."), cycleModel: t("Cycle through task models and favorites."),
   restore: t("Restore the draft from before acceptance."),
-};
+});
 const keyLabel = (key: KeyId | null) => key === null ? t("Disabled") : formatBindingKey(key);
 
 export class ShortcutPage {
@@ -127,7 +128,7 @@ export class ShortcutPage {
       : dirty ? { text: t("Unsaved shortcut change.") }
       : pending ? { text: t("Saved. Run /reload to apply.") }
       : owner ? { text: t("Also bound to Pi: {owner}. Check /hotkeys.", { owner }), error: true }
-      : { text: details[action] });
+      : { text: details()[action] });
     const hints: KeyHint[] = recording
       ? [["Esc", t("Cancel")], ...(recording.candidate ? [["Enter", t("Use key")] as const] : [])]
       : [["Esc", t("Back")], ...(dirty ? [["Ctrl+S", t("Save")] as const] : []), ["Enter", t("Change")], ["↑↓", t("Move")],
@@ -141,7 +142,7 @@ export class ShortcutPage {
       workspaceTabs(layout, "Settings", theme), footer);
 
     const clip = (line: string, room: number) => stripVTControlCharacters(truncateToWidth(line, room, room > 2 ? "…" : ""));
-    const names = width < 36 ? compactLabels : bindingLabels;
+    const names = width < 36 ? compactLabels() : bindingLabels();
     const nameWidth = Math.min(Math.max(...bindingActions.map(entry => visibleWidth(names[entry]))), Math.max(1, width - 12));
     const valueRoom = width - nameWidth - 4;
     const feedback = wrapTextWithAnsi(sanitizeTerminalText(notice.text), width).map(line => theme.fg(notice.error ? "warning" : "muted", line));

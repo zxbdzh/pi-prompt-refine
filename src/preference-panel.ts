@@ -56,11 +56,11 @@ const ACTIONS = [
 const KINDS = ["rewrite", "result"] as const;
 const SCOPES = ["project", "global"] as const;
 const TYPE_LABELS = KINDS.map((kind) => preferenceGroup({ metadata: { kind, description: "", activation: "manual" } }));
-const SHORT_TYPES = [t("Rewrite"), t("Result")];
-const TYPE_HELP = {
+const shortTypes = () => [t("Rewrite"), t("Result")];
+const typeHelp = (): Record<"rewrite" | "result", string> => ({
   rewrite: t("Guides how Refine rewrites the prompt."),
   result: RESULT_NOTE_HINT,
-};
+});
 const textEditBindings = ["cursorLineStart", "cursorLineEnd", "deleteToLineStart", "deleteToLineEnd",
   "deleteCharBackward", "deleteCharForward", "yank"] as const;
 const isTextField = (field: FormField): field is TextField => field === "name" || field === "instruction" || field === "description";
@@ -663,7 +663,7 @@ export class PreferencePanel {
     const label = field === "scope" ? t("Scope:") : t("Type:");
     const scopeLabels = SCOPES.map(scopeLabel);
     const labels = field === "scope" ? scopeLabels : TYPE_LABELS;
-    const short = field === "scope" ? scopeLabels : SHORT_TYPES;
+    const short = field === "scope" ? scopeLabels : shortTypes();
     const selected = field === "scope" ? SCOPES.indexOf(form.scope)
       : form.metadata ? KINDS.indexOf(form.metadata.kind) : -1;
     const prefix = (active ? "" : "  ") + focusLabel(theme, width, label.padEnd(6), active) + " ";
@@ -700,7 +700,7 @@ export class PreferencePanel {
     const type = this.renderChoiceField(form, "type", width, height);
     const fixedRows = scope.length + type.length + 4;
     if (width >= 32 && height >= fixedRows + 2) {
-      const help = form.metadata ? TYPE_HELP[form.metadata.kind] : t("Current type: Unclassified (legacy)");
+      const help = form.metadata ? typeHelp()[form.metadata.kind] : t("Current type: Unclassified (legacy)");
       type.push(this.theme.fg("muted", "  " + truncateToWidth(help, width - 2, "…")));
     }
 

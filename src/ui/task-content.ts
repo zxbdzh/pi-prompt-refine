@@ -12,12 +12,13 @@ import { t } from "../i18n/index.js";
 export interface TaskRow { record: TaskDisplayRecord; original: boolean; records: TaskDisplayRecord[] }
 export const pending = (record: TaskDisplayRecord) => record.status === "queued" || record.status === "generating";
 
-const STATUS_BADGES = {
+// Locale is applied after this module loads, so build the badge copy per call.
+const statusBadges = () => ({
   unsent: t("○ Unsent"), queued: t("… Queued"), generating: t("◌ Running"), timedOut: t("! Timed out"), error: t("! Failed"),
   cancelled: t("× Cancelled"), interrupted: t("× Interrupted"), sent: t("✓ Sent to Pi"), accepted: t("✓ Accepted"),
-  edit: "✓ Edited", revise: "✓ Revised", refine: "✓ Done",
-};
-const RUN_BADGE_WIDTH = Math.max(...Object.values(STATUS_BADGES).map(visibleWidth));
+  edit: t("✓ Edited"), revise: t("✓ Revised"), refine: t("✓ Done"),
+});
+const runBadgeWidth = () => Math.max(...Object.values(statusBadges()).map(visibleWidth));
 const budgetWarning = (record: TaskDisplayRecord) => record.input.budget && (record.input.budget.status !== "ok" || record.input.budget.message) ? "⚠ " : "";
 
 // The Tasks summary stays a single pane; only its prose gets a shorter measure.
@@ -63,15 +64,16 @@ export class TaskContent {
   }
   styledBadge(record: TaskDisplayRecord, spinner?: string): string {
     const warning = budgetWarning(record);
-    const badge = spinner ? `${spinner} Running` : this.statusBadge(record);
+    const badge = spinner ? `${spinner} ${t("Running")}` : this.statusBadge(record);
     return (warning ? this.theme.fg("warning", warning) : "") + this.theme.fg(this.color(record), badge);
   }
   private statusBadge(record: TaskDisplayRecord): string {
-    if (record.status === "error" && record.error === "timeout") return STATUS_BADGES.timedOut;
-    if (record.status !== "generated") return STATUS_BADGES[record.status];
-    if (record.sentAt !== undefined) return STATUS_BADGES.sent;
-    if (record.acceptedAt !== undefined) return STATUS_BADGES.accepted;
-    return STATUS_BADGES[record.kind];
+    const badges = statusBadges();
+    if (record.status === "error" && record.error === "timeout") return badges.timedOut;
+    if (record.status !== "generated") return badges[record.status];
+    if (record.sentAt !== undefined) return badges.sent;
+    if (record.acceptedAt !== undefined) return badges.accepted;
+    return badges[record.kind];
   }
   color(record: TaskDisplayRecord): "error" | "warning" | "accent" | "success" | "muted" {
     return record.status === "error" ? "error" : record.status === "interrupted" ? "warning"
@@ -122,12 +124,13 @@ export class TaskContent {
     let status: string;
     if (row.original && record.status !== "unsent") {
       const runs = records.filter((r) => r.status !== "unsent").length;
-      status = this.muted(`${runs} run${runs === 1 ? "" : "s"} · ${records.filter(pending).length} active`);
+      const active = records.filter(pending).length;
+      status = this.muted(runs === 1 ? t("1 run · {active} active", { active }) : t("{runs} runs · {active} active", { runs, active }));
     } else status = this.styledBadge(record);
     const runPreview = options.taskPreview && !row.original;
     const titleText = previewDetails || runPreview ? this.theme.fg("text", sanitizeTerminalText(title)) : this.heading(title);
     const resultPreview = runPreview && record.status === "generated" && !!record.candidate;
-    const statusWidth = row.original ? visibleWidth(status) : RUN_BADGE_WIDTH + warningWidth;
+    const statusWidth = row.original ? visibleWidth(status) : runBadgeWidth() + warningWidth;
     const originalHeading = row.original && headingFocused !== undefined
       ? compactFocusHeading(this.theme, width, title, headingFocused) : undefined;
     const besideTitle = visibleWidth(originalHeading ?? titleText) + statusWidth + (originalHeading ? 2 : 3) <= width;

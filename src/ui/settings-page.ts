@@ -6,7 +6,7 @@ import { discardKeyHints, passiveHeaderHints, type KeyHint } from "../key-hints.
 import type { PromptInput } from "../prompt-input.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import { DEFAULT_CONFIG, QUICK_PREVIEW_NOTES, type QuickPreviewNotes } from "../config.js";
-import { NUMBER_SETTINGS, numberSettingValue, parseNumberSettingValue, settingsDirty, type ContextSettings, type NumberSettingSpec, type SettingsResult } from "../settings.js";
+import { numberSettings, numberSettingValue, parseNumberSettingValue, settingsDirty, type ContextSettings, type NumberSettingSpec, type SettingsResult } from "../settings.js";
 import { DelayedProgress } from "./delayed-progress.js";
 import { renderNumberSetting, type NumberSettingDraft } from "./number-setting-view.js";
 import { OptimizationPromptPage, type OptimizationPromptTarget } from "./optimization-prompt-page.js";
@@ -19,17 +19,18 @@ const desktopNotificationsRow = 15;
 const generateSessionTitleRow = 16;
 const workspaceSizeRow = 17;
 const instructionModes = ["first", "always", "off"] as const;
-const instructionLabels = { first: t("First request only"), always: t("Always"), off: t("Off") };
-const instructionDescriptions = {
+// Locale is applied after this module loads, so build these tables per call.
+const instructionLabels = () => ({ first: t("First request only"), always: t("Always"), off: t("Off") });
+const instructionDescriptions = () => ({
   first: t("Pi rules (e.g. AGENTS.md): optimizer's first request per task, not Revise."),
   always: t("Pi-loaded rules (e.g. AGENTS.md) may go to the optimizer, even in Revise."),
   off: t("No Pi-loaded rules (e.g. AGENTS.md) are sent to the optimizer."),
-};
+});
 
 const quickPreviewNotesRow = 13;
-const quickPreviewNotesLabels: Record<QuickPreviewNotes, string> = {
+const quickPreviewNotesLabels = (): Record<QuickPreviewNotes, string> => ({
   hidden: t("Hidden in Compact"), compact: t("Below result"), expanded: t("Expanded"),
-};
+});
 
 export interface SettingsOptimizer { model: string; thinking: string; thinkingEnabled: boolean; thinkingDetail?: string; prompt?: string }
 
@@ -340,7 +341,7 @@ export class SettingsPage {
           this.shortcutPage?.dispose(); this.shortcutPage = undefined; this.tui.requestRender();
         }, () => this.tui.requestRender());
         this.tui.requestRender();
-      } else if (NUMBER_SETTINGS[this.cursor]) this.editNumber(NUMBER_SETTINGS[this.cursor]!);
+      } else if (numberSettings()[this.cursor]) this.editNumber(numberSettings()[this.cursor]!);
       else if ([0, 1, 2, 6, 7, quickPreviewNotesRow, generateSessionTitleRow, desktopNotificationsRow, workspaceSizeRow].includes(this.cursor)) {
         if (this.cursor === workspaceSizeRow) {
           this.selected.workspaceSize = this.selected.workspaceSize === "compact" ? "max" : "compact";
@@ -409,7 +410,7 @@ export class SettingsPage {
     const groups = this.settingsGroups;
     const group = groups[this.settingsGroup]!.label;
     const action = this.cursor === 4 ? (optimizer?.thinkingEnabled ? t("Cycle") : undefined)
-      : this.cursor === shortcutsRow ? t("Edit") : this.cursor === 3 ? t("Choose") : this.cursor === 5 || NUMBER_SETTINGS[this.cursor] ? t("Edit") : this.cursor === 0 || this.cursor === quickPreviewNotesRow || this.cursor === workspaceSizeRow ? t("Change") : t("Toggle");
+      : this.cursor === shortcutsRow ? t("Edit") : this.cursor === 3 ? t("Choose") : this.cursor === 5 || numberSettings()[this.cursor] ? t("Edit") : this.cursor === 0 || this.cursor === quickPreviewNotesRow || this.cursor === workspaceSizeRow ? t("Change") : t("Toggle");
     const enterHint = (key: string, keyOnly = false): KeyHint[] => action ? [[key, keyOnly ? "" : action]] : [];
     // Saving has a fixed key and an explicit scope, independent of row focus.
     const close: KeyHint = ["Esc", dirty ? t("Discard…") : t("Close")];
@@ -447,8 +448,8 @@ export class SettingsPage {
           : "No project context is sent to the optimizer. Child settings are kept but not applied. Conversation history is unaffected.",
       });
       const mode = this.selected.instructions;
-      const ruleValue = mode === "first" && !enabled ? t("First only") : instructionLabels[mode];
-      const ruleDetail = enabled || mode === "off" ? instructionDescriptions[mode]
+      const ruleValue = mode === "first" && !enabled ? t("First only") : instructionLabels()[mode];
+      const ruleDetail = enabled || mode === "off" ? instructionDescriptions()[mode]
         : t("Project context is off: no Pi-loaded rules (e.g. AGENTS.md) go to the optimizer.");
       add(0, t("Project instructions"), projectValue(ruleValue, mode !== "off"), t("AGENTS.md and Pi rules"), "›", false, {
         shortLabel: t("Rules"), shortValue: mode === "first" && enabled ? (innerWidth < 20 ? t("First") : t("First only")) : undefined,
@@ -492,7 +493,7 @@ export class SettingsPage {
         }
         if (index === quickPreviewNotesRow) {
           const mode = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;
-          add(index, t("Quick preview notes"), quickPreviewNotesLabels[mode], t("Next quick preview opening"), "›", false,
+          add(index, t("Quick preview notes"), quickPreviewNotesLabels()[mode], t("Next quick preview opening"), "›", false,
             { shortLabel: t("Quick notes"), detail: t("Applies next time Quick Preview opens. Hidden in Compact keeps note shortcuts available. Expanded opens results in the taller reader.") });
           continue;
         }
@@ -507,7 +508,7 @@ export class SettingsPage {
             { shortLabel: t("Notifications"), detail: t("Uses OSC 777 to notify on rewrite completion only.") });
           continue;
         }
-        const spec = NUMBER_SETTINGS[index];
+        const spec = numberSettings()[index];
         if (!spec) continue;
         const value = numberSettingValue(this.selected, spec.field) / spec.scale;
         add(index, spec.label, value === 0 ? t("Off") : `${value} ${spec.unit}`, spec.summary ?? "", "›", false, {

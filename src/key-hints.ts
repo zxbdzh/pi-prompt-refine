@@ -21,10 +21,13 @@ export function formatBindingKey(key: string): string {
 }
 
 /** Emphasize the binding, not its description. */
+/** Emphasize the binding, not its description. */
 export function formatKeyHint([key, label]: KeyHint, theme: HintTheme, keyWidth = 1): string {
+  // Labels stay English in the tables; translate here so a locale switch needs no module reload.
+  const text = label ? t(label) : "";
   const prefix = key ? theme.fg("text", theme.bold(key)) : "";
-  const gap = key && label ? " ".repeat(Math.max(1, keyWidth - visibleWidth(key) + 1)) : "";
-  return prefix + gap + (label ? theme.fg("muted", label) : "");
+  const gap = key && text ? " ".repeat(Math.max(1, keyWidth - visibleWidth(key) + 1)) : "";
+  return prefix + gap + (text ? theme.fg("muted", text) : "");
 }
 
 export function fittingKeyHints(hints: KeyHint[], width: number, theme: HintTheme, separator = " · "): string {

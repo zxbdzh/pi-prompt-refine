@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { formatKeyHint } from "../../src/key-hints.js";
 import { PreviewPanel } from "../../src/preview.js";
-import { NUMBER_SETTINGS, defaultNumberSettingValue, type ContextSettings } from "../../src/settings.js";
+import { numberSettings, defaultNumberSettingValue, type ContextSettings } from "../../src/settings.js";
 import { workspaceHeight } from "../../src/workspace-overlay.js";
 import { RefineWorkspace } from "../../src/workspace.js";
 import { getThemeByName } from "../support/pi-theme.js";
@@ -46,7 +46,7 @@ describe("Settings budgets and limits", () => {
         expect(frame).toHaveLength(workspaceHeight(rows));
         expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
         if (width >= 40 && rows >= 8) {
-          const short = NUMBER_SETTINGS[cursor]?.shortLabel;
+          const short = numberSettings()[cursor]?.shortLabel;
           expect(stripVTControlCharacters(frame.join("\n"))).toMatch(new RegExp(`› (?:${label}${short ? `|${short}` : ""})`));
         }
         expect(frame.join("\n")).not.toContain("\x1b[31m");
@@ -57,7 +57,7 @@ describe("Settings budgets and limits", () => {
 
   it.each(["dark", "light"])("leads with the editable value and shows units, range, default and presets (%s)", (name) => {
     const f = fixture(name);
-    for (const [cursor, spec] of Object.entries(NUMBER_SETTINGS)) {
+    for (const [cursor, spec] of Object.entries(numberSettings())) {
       f.workspace.openSettings(undefined, Number(cursor));
       f.workspace.handleInput("\r");
       const value = String(f.saved[spec.field]! / spec.scale);
@@ -90,7 +90,7 @@ describe("Settings budgets and limits", () => {
     expect(f.actions.submit).not.toHaveBeenCalled();
   });
 
-  it.each(Object.entries(NUMBER_SETTINGS))("edits %s using presets, custom values and explicit saving", async (cursor, spec) => {
+  it.each(Object.entries(numberSettings()))("edits %s using presets, custom values and explicit saving", async (cursor, spec) => {
     const f = fixture();
     f.workspace.openSettings(undefined, Number(cursor));
     f.workspace.handleInput("\r");
@@ -122,7 +122,7 @@ describe("Settings budgets and limits", () => {
     expect(f.actions.submit).not.toHaveBeenCalled();
   });
 
-  it.each(Object.entries(NUMBER_SETTINGS))("cycles every preset for %s without persisting or submitting", (cursor, spec) => {
+  it.each(Object.entries(numberSettings()))("cycles every preset for %s without persisting or submitting", (cursor, spec) => {
     const f = fixture();
     f.workspace.openSettings(undefined, Number(cursor));
     for (const preset of spec.presets) {
@@ -206,7 +206,7 @@ describe("Settings budgets and limits", () => {
     expect(f.actions.submit).not.toHaveBeenCalled();
   });
 
-  it.each(Object.entries(NUMBER_SETTINGS))("validates both boundaries and retains invalid input for %s", (_cursor, spec) => {
+  it.each(Object.entries(numberSettings()))("validates both boundaries and retains invalid input for %s", (_cursor, spec) => {
     const f = fixture();
     f.workspace.openSettings(undefined, Number(_cursor));
     f.workspace.handleInput("\r");
