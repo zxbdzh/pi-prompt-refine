@@ -42,7 +42,8 @@ export function resultNoteHint(notes: readonly ResultNote[] | undefined, theme: 
 }
 
 export function resultNoteLabel(note: ResultNote): string {
-  return sanitizeTerminalText(note.name).replaceAll("\n", " ").trim();
+  // Built-in names are stored in English; translate for display, user names pass through unchanged.
+  return t(sanitizeTerminalText(note.name).replaceAll("\n", " ").trim());
 }
 
 export function resultNoteLines(notes: readonly ResultNote[] | undefined, theme: PresentationTheme): string[] {

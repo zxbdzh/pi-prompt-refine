@@ -3,13 +3,14 @@ import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { sanitizeTerminalText } from "./presentation.js";
 import { formatKeyHint } from "./key-hints.js";
+import { t } from "./i18n/index.js";
 import { preferenceGroup, type RevisionPreference } from "./revision-preferences.js";
 
 export const PREFERENCE_SOURCE_LABELS = { project: "Project", global: "Global", builtin: "Built-in" } as const;
 
 export function renderPreferenceSummary(entry: RevisionPreference, width: number, height: number, theme: Theme, showReadHint = true): string[] {
   if (height < 3) return [];
-  const name = truncateToWidth(sanitizeTerminalText(entry.name).replace(/\n/g, " "), width, "…");
+  const name = truncateToWidth(t(sanitizeTerminalText(entry.name).replace(/\n/g, " ")), width, "…");
   const category = theme.fg("muted", truncateToWidth(preferenceGroup(entry), width, "…"));
   const description = entry.metadata?.description;
   const room = height - 2 - Number(showReadHint);

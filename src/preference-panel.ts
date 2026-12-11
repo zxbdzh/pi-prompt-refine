@@ -316,7 +316,7 @@ export class PreferencePanel {
         value.metadata?.kind === "result" ? RESULT_NOTE_HINT : "",
       ].filter((text): text is string => !!text);
       return [
-        { text: value.name, color: "text", heading: true },
+        { text: t(value.name), color: "text", heading: true },
         ...metadata.filter(Boolean).map((text) => ({ text, color: "muted" as const })),
         ...state,
         ...(description.length ? [gap, ...description.map((text) => ({ text, color: "muted" as const }))] : []),
@@ -867,7 +867,7 @@ export class PreferencePanel {
               this.redraw();
             });
           }
-          return renderPreferenceRow({ width: leftWidth, name: entry.name, scope: entry.scope,
+          return renderPreferenceRow({ width: leftWidth, name: t(entry.name), scope: entry.scope,
             selected: !!local, selectionEditable: selectable, focused: active, current, cursor, prefixColor: active ? "accent" : "muted",
             warning, hideSource: quick && !session && !audit,
             sessionOverride: this.selectedOnly ? undefined : this.actions.session?.override(preferenceKey(entry)) }, this.theme);

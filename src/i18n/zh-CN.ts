@@ -891,4 +891,8 @@ export const zhCN: Record<string, string> = {
   "messages": "条消息",
   "seconds": "秒",
   "tokens": "tokens",
+  "Domain Terminology": "领域术语",
+  "Review Points": "待确认要点",
+  "What Changed": "变更内容",
+  "{count} selected": "已选 {count}",
 };

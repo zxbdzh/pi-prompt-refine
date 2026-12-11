@@ -230,7 +230,7 @@ export class InlinePreferences {
         if (this.progress.active && !local) return;
         const warning = !this.progress.active && local ? this.snapshotWarning(local) : undefined;
         const description = this.options.simple && entry.metadata?.description;
-        const header = [entry.name, ...(warning ? [warning] : []), local ? t("Selected snapshot") : t("Library entry"),
+        const header = [t(entry.name), ...(warning ? [warning] : []), local ? t("Selected snapshot") : t("Library entry"),
           ...(description && description !== entry.name && description !== entry.body ? [description] : [])];
         const parts = [header.join(this.options.simple ? "\n" : "\n\n"),
           ...(entry.metadata?.kind === "result" ? [RESULT_NOTE_HINT] : []),
@@ -308,12 +308,13 @@ export class InlinePreferences {
     const clean = sanitizeTerminalText;
     const muted = (text: string) => this.theme.fg("muted", clean(text));
     const { simple } = this.options;
-    const heading = simple ? muted(`${target.title ?? "Preferences"} · `)
-      : this.theme.fg("text", this.theme.bold(`${this.active ? "› " : ""}Preferences`)) + muted(" · ");
+    const heading = simple ? muted(`${target.title ?? t("Preferences")} · `)
+      : this.theme.fg("text", this.theme.bold(`${this.active ? "› " : ""}${t("Preferences")}`)) + muted(" · ");
     const initialLoad = !this.loaded && this.progress.active;
     const showLoading = this.loaded ? this.progress.visible : initialLoad && target.selected.length > 0;
     const selectedCount = target.include ? target.selected.filter(target.include).length : target.selected.length;
-    const selectionCount = truncateToWidth(heading + muted(`${selectedCount} selected${showLoading ? " · Loading…" : ""}`), width, "…");
+    const selectionCount = truncateToWidth(heading + muted(t("{count} selected", { count: selectedCount }) +
+      (showLoading ? ` · ${t("Loading…")}` : "")), width, "…");
     const result = simple && (height === 1 || this.document) ? [] : [selectionCount];
     const errors = [...new Set(Object.values(this.library.errors))];
     const warning = showWarning
