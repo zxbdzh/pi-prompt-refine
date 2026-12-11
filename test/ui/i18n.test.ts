@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { currentLocale, isLocale, LOCALES, setLocale, t } from "../../src/i18n/index.js";
 import { resultHeading } from "../../src/presentation.js";
+import { formatKeyHint } from "../../src/key-hints.js";
 
 afterEach(() => setLocale("en"));
 
@@ -35,5 +36,12 @@ describe("TUI copy localization", () => {
     expect(isLocale("zh-CN")).toBe(true);
     expect(isLocale("fr")).toBe(false);
     expect(isLocale(undefined)).toBe(false);
+  });
+  it("translates shortcut hints at render time", () => {
+    const theme = { fg: (_color: string, value: string) => value, bold: (value: string) => value };
+    expect(formatKeyHint(["a", "Accept result"], theme)).toBe("a Accept result");
+    setLocale("zh-CN");
+    expect(formatKeyHint(["a", "Accept result"], theme)).toBe("a 接受结果");
+    expect(formatKeyHint(["v", "Expand"], theme)).toBe("v 展开");
   });
 });
