@@ -1,5 +1,5 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
-import { t } from "../i18n/index.js";
+import { t, translateProjectWarning } from "../i18n/index.js";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { selectedOptimizationPrompt, type ConfigReader, type OptimizationPromptConfig } from "../config.js";
 import { buildRefineSystemPrompt, selectHistory, type RevisionInput, type HistorySnapshot } from "../context.js";
@@ -230,7 +230,9 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     if (controller.getState().requestId !== request.requestId || controller.getGeneration() !== request.generation) return;
     projectWarnings = warnings;
     if (referencedDirectoryCount) projectLabel += ` · @dirs ${referencedDirectoryCount}`;
-    if (projectWarnings.length) notify(ctx, projectWarnings.join("\n"), "warning");
+    if (projectWarnings.length) {
+      notify(ctx, projectWarnings.map(translateProjectWarning).join("\n"), "warning");
+    }
     updatePresentation();
   }
   return { checkOptimization, captureOriginalInput, prepareDraftOptions, startDraftRequest, triggerOptimize,

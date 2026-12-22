@@ -26,9 +26,9 @@ describe("TUI copy localization", () => {
   it("renders a run heading in the active language", () => {
     const theme = { fg: (_color: string, value: string) => value, bold: (value: string) => value };
     const options = { state: { phase: "ready" as const, requestId: 1 }, contextLabel: "", openHint: "", elapsedSeconds: 12 };
-    expect(resultHeading(options, theme, "◌")).toContain("Done");
+    expect(resultHeading(options, theme, "◌")).toBe("✓ Ready · 12s");
     setLocale("zh-CN");
-    expect(resultHeading(options, theme, "◌")).toContain("完成");
+    expect(resultHeading(options, theme, "◌")).toBe("✓ 就绪 · 12s");
   });
 
   it("accepts only known locale ids", () => {

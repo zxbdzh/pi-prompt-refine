@@ -483,6 +483,7 @@ export const zhCN: Record<string, string> = {
   "Execution context unavailable or stale": "执行上下文不可用或已过期",
   "Context collection cancelled": "上下文收集已取消",
   "Working directory tree": "工作目录树",
+  "Directory reference {label} unavailable: missing or unreadable path.": "目录引用 {label} 不可用：路径缺失或无法读取。",
   "Prompt accepted, but the skill acceptance count could not be saved.": "提示词已接受，但技能采纳次数未能保存。",
   "Draft, candidate or session changed. Editor unchanged.": "草稿、候选或会话已变更。编辑器未变。",
   "Confirmation incomplete. Editor unchanged.": "确认未完成。编辑器未变。",

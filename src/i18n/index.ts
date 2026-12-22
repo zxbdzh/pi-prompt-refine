@@ -38,3 +38,9 @@ export function t(template: string, params?: Readonly<Record<string, string | nu
     return value === undefined ? match : String(value);
   });
 }
+
+// 仅在通知和任务详情渲染时翻译，保留模型输入和历史诊断的原文。
+export function translateProjectWarning(warning: string): string {
+  const label = warning.match(/^Directory reference (".*") unavailable: missing or unreadable path\.$/s)?.[1];
+  return label ? t("Directory reference {label} unavailable: missing or unreadable path.", { label }) : warning;
+}

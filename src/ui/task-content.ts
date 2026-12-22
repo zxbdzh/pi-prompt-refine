@@ -7,7 +7,7 @@ import { compactFocusHeading, focusHeading } from "../panel-layout.js";
 import { READING_WIDTH, formatCount, resultNoteHint, resultNoteLines, runLabels, runStatus, sanitizeTerminalText } from "../presentation.js";
 import { cacheHitRate, formatReferenceCost, totalInputTokens, truncatedOutputHint } from "../usage.js";
 import { runSpinnerFrame, type AnimateRun } from "./run-spinner.js";
-import { t } from "../i18n/index.js";
+import { t, translateProjectWarning } from "../i18n/index.js";
 
 export interface TaskRow { record: TaskDisplayRecord; original: boolean; records: TaskDisplayRecord[] }
 export const pending = (record: TaskDisplayRecord) => record.status === "queued" || record.status === "generating";
@@ -173,7 +173,7 @@ export class TaskContent {
       diagnostics.push(...this.wrapped(this.theme.fg("warning", sanitizeTerminalText(`⚠ ${message}`)), width));
     }
     for (const warning of record.input.projectDiagnostics?.warnings ?? record.input.project?.snapshot.warnings ?? []) {
-      diagnostics.push(...this.wrapped(this.theme.fg("warning", sanitizeTerminalText(t("Context warning: {warning}", { warning }))), width));
+      diagnostics.push(...this.wrapped(this.theme.fg("warning", sanitizeTerminalText(t("Context warning: {warning}", { warning: translateProjectWarning(warning) }))), width));
     }
     header.splice(identityLines, 0, ...diagnostics);
     return header;

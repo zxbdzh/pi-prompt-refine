@@ -2,6 +2,7 @@ import { Text, visibleWidth } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TaskContent } from "../../src/ui/task-content.js";
+import { currentLocale, setLocale } from "../../src/i18n/index.js";
 import { sanitizeTerminalText } from "../../src/presentation.js";
 import { getThemeByName } from "../support/pi-theme.js";
 import { record } from "../support/task-panel.js";
@@ -148,6 +149,34 @@ describe("Tasks preview hierarchy", () => {
     }
     expect(seen).toContain(header.at(-1));
     expect(stripVTControlCharacters(seen)).toContain("Body 29");
+  });
+  it("translates unavailable-directory warnings in rendered task details only", () => {
+    const previousLocale = currentLocale();
+    try {
+      setLocale("en");
+      const content = new TaskContent(getThemeByName("dark")!);
+      const run = record();
+      run.input.projectDiagnostics = { warnings: [
+        'Directory reference "src/missing" unavailable: missing or unreadable path.',
+        'Directory reference "src/ignored" skipped: ignored, excluded or symlink path.',
+      ], referencedDirectoryCount: 0 };
+      const rawWarnings = [...run.input.projectDiagnostics.warnings];
+      const row = { record: run, original: true, records: [run] };
+      const render = () => content.pane(row, 180, 40, { ...previewOptions, taskPreview: false, inspecting: true })
+        .lines.map(line => stripVTControlCharacters(line).trimEnd());
+
+      const english = render();
+      expect(english).toContain('Context warning: Directory reference "src/missing" unavailable: missing or unreadable path.');
+      expect(english).toContain('Context warning: Directory reference "src/ignored" skipped: ignored, excluded or symlink path.');
+      setLocale("zh-CN");
+      const chinese = render();
+      expect(chinese).toContain('上下文警告：目录引用 "src/missing" 不可用：路径缺失或无法读取。');
+      expect(chinese).toContain('上下文警告：Directory reference "src/ignored" skipped: ignored, excluded or symlink path.');
+      expect(run.input.projectDiagnostics.warnings).toEqual(rawWarnings);
+    } finally {
+      setLocale(previousLocale);
+    }
+    expect(currentLocale()).toBe(previousLocale);
   });
 });
 

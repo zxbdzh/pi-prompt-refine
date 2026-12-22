@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { assert, describe, expect, it, vi } from "vitest";
 import type { Hello, Receipt } from "../../src/app/api.js";
 import { DEFAULT_CONFIG } from "../../src/config.js";
+import { currentLocale, setLocale } from "../../src/i18n/index.js";
 import { BUILTIN_PREFERENCES, PreferenceStore } from "../../src/preference-store.js";
 import { requireValue, wireMutation, wireRequest } from "../support/application-wire.js";
 import { extensionHarnessEnvironment, projectConfig, resourcePrompt, shortcut, trigger } from "../support/extension-harness.js";
@@ -199,17 +200,34 @@ describe("project context injection", () => {
     expect(input).not.toContain("PROJECT TREE");
   });
 
-  it("warns on unavailable directory references without blocking refinement or expanding file contents", async () => {
-    const harness = await makeHarness({ config: { projectContext: projectConfig(false) } });
-    await writeFile(join(harness.agentDir, "file.ts"), "PRIVATE FILE BODY");
-    harness.setEditorText("Explain @missing/ and @file.ts");
-    await trigger(harness);
-    await vi.waitFor(() => expect(harness.complete).toHaveBeenCalledTimes(1));
-    const input = (harness.complete.mock.calls[0] as any[])[1].messages[0].content[0].text;
-    expect(input).toContain("Directory reference");
-    expect(input).toContain("missing or unreadable");
-    expect(input).not.toContain("PRIVATE FILE BODY");
-    expect(harness.notifications.join(" ")).toContain("missing or unreadable");
+  it.each(["en", "zh-CN"] as const)("warns on unavailable directory references without blocking refinement or expanding file contents (%s)", async (locale) => {
+    const previousLocale = currentLocale();
+    try {
+      const harness = await makeHarness({ config: { locale, projectContext: projectConfig(false) } });
+      await writeFile(join(harness.agentDir, "file.ts"), "PRIVATE FILE BODY");
+      harness.setEditorText("Explain @missing/ and @file.ts");
+      await trigger(harness);
+      await vi.waitFor(() => expect(harness.complete).toHaveBeenCalledTimes(1));
+      const input = (harness.complete.mock.calls[0] as any[])[1].messages[0].content[0].text;
+      expect(input).toContain("Directory reference");
+      expect(input).toContain("missing or unreadable");
+      expect(input).not.toContain("PRIVATE FILE BODY");
+      const englishWarning = 'Directory reference "missing" unavailable: missing or unreadable path.';
+      const chineseWarning = '目录引用 "missing" 不可用：路径缺失或无法读取。';
+      const project = JSON.parse(input).project_context;
+      expect(project).toContain(englishWarning);
+      expect(project).not.toContain(chineseWarning);
+      const notifications = harness.notifications.join(" ");
+      if (locale === "zh-CN") {
+        expect(notifications).toContain(chineseWarning);
+        expect(notifications).not.toContain(englishWarning);
+      } else {
+        expect(notifications).toContain("missing or unreadable");
+        expect(notifications).toContain(englishWarning);
+      }
+    } finally {
+      setLocale(previousLocale);
+    }
   });
 
   it("uses only the captured draft's directory references despite subsequent editor changes", async () => {
