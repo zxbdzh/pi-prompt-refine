@@ -2,6 +2,7 @@ import { decodeKittyPrintable, isKeyRelease, isKeyRepeat, parseKey, SelectList }
 import { getSupportedThinkingLevels, type Api, type Model, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { modelKey, type ModelRef, type ConfigReader } from "../config.js";
+import { runLabels, runStatus } from "../presentation.js";
 import { formatBindingKey } from "../key-hints.js";
 import { renderFramedModelPicker, type ModelChoice, type ModelPickerPosition } from "../model-picker.js";
 import { REFINE_OVERLAY_OPTIONS } from "../workspace-overlay.js";
@@ -119,15 +120,15 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
       const highlightedModel = (key = list?.getSelectedItem()?.value): Model<Api> | undefined =>
         available.find((candidate) => displayModel(modelRef(candidate)) === key);
       const statusFor = (model: Model<Api> | undefined): string => {
-        if (!model) return t("Thinking level: no model selected");
+        if (!model) return t("Thinking: no model selected");
         const levels = getSupportedThinkingLevels(model);
-        if (levels.length === 1 && levels[0] === "off") return "Thinking level: not supported by this model";
+        if (levels.length === 1 && levels[0] === "off") return t("Thinking: not supported by this model");
         const override = thinkingOverride(model);
         const level = effectiveThinkingLevel(model, override, sessionThinking);
-        if (draft) return `Thinking level: ${level}`;
+        if (draft) return `Thinking: ${level}`;
         const source = !thinkingEdits.has(modelKey(model)) && (remembered(model) ?? savedThinking[modelKey(model)]) !== undefined
           ? t("Last used for this model") : thinkingSource(override, sessionThinking);
-        return `Thinking level: ${level} · ${source}`;
+        return `${t("Thinking: ")}${level} · ${source}`;
       };
       const rebuild = () => {
         const previous = list?.getSelectedItem()?.value;
@@ -164,7 +165,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
               const runs = retained.filter((record) => displayModel(record.input.model) === item.value);
               const running = runs.find((record) => record.status === "generating" || record.status === "queued");
               const latest = running ?? runs.at(-1);
-              const status = latest ? ({ generating: t("Running"), queued: t("Queued"), generated: t("Done"), error: t("Failed"), cancelled: t("Cancelled"), interrupted: t("Interrupted"), unsent: t("Unsent") })[latest.status] : "";
+              const status = latest ? t(runLabels[runStatus(latest)]) : "";
               const favorite = favorites.some((model) => displayModel(model) === item.value);
               return { ...item, runStatus: status, priorityLabel: recent.includes(item.value) ? "Recent" : favorite ? "Favorite" : undefined };
             }),
@@ -223,7 +224,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
     if (!selection) return;
     if ((!source && controller.getGeneration() !== startGeneration) || controller.getSessionId() !== startSessionId ||
       ctx.sessionManager.getSessionId() !== startSessionId || ctx.sessionManager.getLeafId() !== startBranch) {
-      notifyIfSameSession(startSessionId, "The session or result changed while the model picker was open; the previous selection was not applied.");
+      notifyIfSameSession(startSessionId, t("The session or result changed while the model picker was open; the previous selection was not applied."));
       return;
     }
     const selectedModel = available.find((candidate) => displayModel(modelRef(candidate)) === selection.modelKey);
@@ -257,7 +258,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
           }
           notify(ctx, t("This model is already running for the original prompt."), "info");
         }
-      } else notify(ctx, `Request not started (${result.kind}); existing work kept.`, "warning");
+      } else notify(ctx, t("Request not started ({kind}); existing work kept.", { kind: result.kind }), "warning");
       return;
     }
     if (optimizerVersion() !== sourceVersion) {
@@ -273,7 +274,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
       modelThinkingLevels[modelKey(model)] !== effectiveThinkingLevel(model, selection.thinkingLevel, ctx.thinkingLevel);
     if (!changed) {
       const level = effectiveThinkingLevel(model, override, ctx.thinkingLevel);
-      notify(ctx, `${displayModel(selected)} is already the current optimizer model; thinking level: ${level} (${thinkingSource(override, ctx.thinkingLevel)}).`, "info");
+      notify(ctx, t("{model} is already the current optimizer model; thinking level: {level} ({source}).", { model: displayModel(selected), level, source: thinkingSource(override, ctx.thinkingLevel) }), "info");
       return;
     }
     const save = saveOptimizer(selected, selection.thinkingLevel ?? override ?? "inherit", sourceVersion);
@@ -302,7 +303,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
       ...(controller.getModel() ? [controller.getModel()!] : [])];
     const usable = [...new Map(refs.map((ref) => [modelKey(ref), ref])).values()];
     if (usable.length < 2) {
-      notify(ctx, "Use m to choose another model; c cycles this task's models and favorites.", "info");
+      notify(ctx, t("Use m to choose another model; c cycles this task's models and favorites."), "info");
       return;
     }
     const current = controller.getModel();

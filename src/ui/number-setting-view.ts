@@ -2,10 +2,10 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { t } from "../i18n/index.js";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { passiveHeaderHints, type KeyHint } from "../key-hints.js";
-import { panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
-import { sanitizeTerminalText } from "../presentation.js";
+import { childTitle, focusMarker, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
+import { formatCount, sanitizeTerminalText } from "../presentation.js";
 import type { PromptInput } from "../prompt-input.js";
-import { defaultNumberSettingValue, parseNumberSettingValue, type NumberSettingSpec } from "../settings.js";
+import { historyWarning, outputFeedback, type ContextSettings, type OptimizerCapacity, defaultNumberSettingValue, parseNumberSettingValue, type NumberSettingSpec } from "../settings.js";
 
 export interface NumberSettingDraft {
   spec: NumberSettingSpec;
@@ -14,21 +14,19 @@ export interface NumberSettingDraft {
   preset?: number;
 }
 
-const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
-const format = (value: number) => grouped.format(value);
+const format = formatCount;
 const presetLabel = (value: number) => value === 0 ? t("Off (0)") : format(value);
-
 function valueRows(draft: NumberSettingDraft, width: number, height: number, theme: Theme): string[] {
   const active = draft.preset === undefined;
-  const marker = active ? "›" : " ";
-  const label = width >= 18 ? `${marker} Value: ` : width >= 6 ? `${marker} ` : "";
+  const label = width >= 18 ? "Value: " : "";
+  const prefix = width < 6 ? "" : focusMarker(active, theme) + theme.fg(active ? "text" : "muted", active ? theme.bold(label) : label);
+  const prefixWidth = visibleWidth(prefix);
   const unit = `  ${draft.spec.unit}`;
-  const showUnit = width >= label.length + 10 + unit.length;
-  const fieldWidth = Math.min(16, width - label.length - (showUnit ? unit.length : 0));
-  const prefix = theme.fg(active ? "text" : "muted", active ? theme.bold(label) : label);
+  const showUnit = width >= prefixWidth + 10 + unit.length;
+  const fieldWidth = Math.min(16, width - prefixWidth - (showUnit ? unit.length : 0));
   return draft.input.render(fieldWidth, height).map((line, i) => {
     const value = theme.fg("text", line + " ".repeat(Math.max(0, fieldWidth - visibleWidth(line))));
-    const row = (i === 0 ? prefix : " ".repeat(label.length)) + value
+    const row = (i === 0 ? prefix : " ".repeat(prefixWidth)) + value
       + (showUnit ? i === 0 ? theme.fg("muted", unit) : " ".repeat(unit.length) : "");
     return active ? theme.bg("selectedBg", row) : row;
   });
@@ -38,10 +36,10 @@ function presetRows(draft: NumberSettingDraft, width: number, height: number, th
   if (height < 1) return [];
   const { presets } = draft.spec;
   const current = parseNumberSettingValue(draft.input.editor.getExpandedText(), draft.spec);
-  const dot = (value: number) => theme.fg(value === current ? "accent" : "muted", value === current ? "●" : "○");
+  const dot = (value: number) => theme.fg(value === current ? "text" : "muted", value === current ? "●" : "○");
   const chip = (value: number, active: boolean) => {
-    const label = presetLabel(value);
-    return (active ? theme.fg("text", theme.bold("› ")) : "  ") + dot(value) + " "
+    const label = formatCount(value);
+    return focusMarker(active, theme) + dot(value) + " "
       + theme.fg(active || value === current ? "text" : "muted", active ? theme.bold(label) : label);
   };
   const lines: string[] = [];
@@ -65,41 +63,59 @@ function presetRows(draft: NumberSettingDraft, width: number, height: number, th
 }
 
 export function renderNumberSetting(layout: PanelLayout, draft: NumberSettingDraft, theme: Theme,
-  saving: boolean, saveError: string): string[] {
+  saving: boolean, saveError: string, capacity: OptimizerCapacity | undefined, settings: ContextSettings): string[] {
   const { innerWidth: width } = layout;
   const { spec, preset, error } = draft;
   const browsing = preset !== undefined;
   const exit = browsing ? t("Back") : t("Cancel");
-  const submit = browsing ? t("Use preset") : t("Stage");
-  const hints: KeyHint[] = [["Esc", exit], ["Ctrl+S", width >= 62 ? t("Save value") : t("Save")],
-    [width < 52 ? "↵" : "Enter", submit],
-    ["Tab", browsing ? t("Value") : t("Presets")], ["↑↓", t("Browse")]];
+  const submit = browsing ? t("Fill value") : t("Stage");
+  const hints: KeyHint[] = [["Esc", exit], ["Ctrl+S", width >= 66 ? t("Save changes") : t("Save")],
+    ["Enter", submit], ["Tab", browsing ? t("Value") : t("Presets")], ["↑↓", t("Move")]];
   const compact: KeyHint[] = [["Esc", width >= 18 ? exit : ""], ["^S", width >= 11 ? t("Save") : ""],
-    ["↵", width >= 30 ? browsing ? "Use" : "Stage" : ""], ["Tab", ""], ["↑↓", ""]];
+    ["↵", width >= 30 ? browsing ? t("Fill") : t("Stage") : ""], ["Tab", ""], ["↑↓", ""]];
   const footer = passiveHeaderHints(hints, compact, width, theme);
   const warning = error || saveError;
   const feedback = saving ? t("Saving…") : warning;
-  const range = `${format(spec.min)}–${format(spec.max)} ${spec.unit}`;
-  const limits = `${range} · Default ${format(defaultNumberSettingValue(spec.field) / spec.scale)}`;
-  const status = theme.fg(!saving && warning ? "warning" : "muted", sanitizeTerminalText(feedback || (visibleWidth(limits) <= width ? limits : range)));
-  const title = theme.fg("text", theme.bold(spec.label));
-  const header = layout.headerHeight === 1 && feedback ? [status] : [title, status];
-  const chrome = panelHeader(layout, header, layout.headerHeight > 1 ? workspaceTabs(layout, "Settings", theme) : [], footer);
+  const value = parseNumberSettingValue(draft.input.editor.getExpandedText(), spec);
+  const output = spec.field === "maxOutputTokens" && value !== undefined ? outputFeedback(capacity, value) : undefined;
+  const range = `${format(spec.min)}–${format(spec.max)} ${t(spec.unit)}`;
+  const limits = `${range} · ${t("Default {value}", { value: format(defaultNumberSettingValue(spec.field) / spec.scale) })}`;
+  const historyIssue = spec.field === "historyMaxChars" && settings.historyEnabled !== false && value !== undefined
+    ? historyWarning({ ...settings, historyMaxChars: value }, settings.enabled ?? true) : undefined;
+  const conflict = feedback ? undefined : output?.warning ? output.text : historyIssue;
+  const wrapConflict = conflict && visibleWidth(conflict) + 2 > width;
+  const conflictLabel = conflict && (!wrapConflict ? "⚠ " + conflict
+    : output?.warning ? t("⚠ Default model blocked") : t("⚠ Check history limit"));
+  const status = theme.fg(!saving && (warning || conflict) ? "warning" : "muted",
+    sanitizeTerminalText(feedback || conflictLabel || (visibleWidth(limits) <= width ? limits : range)));
+  const tabs = layout.headerHeight > 1 ? workspaceTabs(layout, "Settings", theme) : [];
+  const titleRoom = tabs.length ? width - visibleWidth(tabs[0]!) - 2 : width;
+  const title = childTitle(t("Settings"), spec.label, titleRoom, theme);
+  const header = layout.headerHeight === 1 && (feedback || conflict) ? [status] : [title, status];
+  const chrome = panelHeader(layout, header, tabs, footer);
   const height = chrome.layout.bodyHeight;
-  const body: string[] = feedback && !layout.headerHeight && height > 1 ? [status] : [];
+  const body: string[] = (feedback || conflict) && !layout.headerHeight && height > 1 ? [status] : [];
   let room = height - body.length;
   if (!browsing || room > 1) {
     const value = valueRows(draft, width, Math.max(1, Math.min(3, room - 1)), theme);
     body.push(...value);
     room -= value.length;
   }
+  const indent = width >= 16 ? "  " : "";
+  if (conflict && wrapConflict && room > 1) {
+    const lines = wrapTextWithAnsi(conflict, width - indent.length).slice(0, room - 1);
+    body.push(...lines.map(line => indent + theme.fg("warning", line)));
+    room -= lines.length;
+  }
   const choices = presetRows(draft, width, room, theme);
   if (choices.length) {
     if (room > choices.length + 1 && choices.length > 1) body.push("");
     body.push(...choices);
   }
-  const indent = width >= 16 ? "  " : "";
-  const help = wrapTextWithAnsi(spec.description, Math.min(72, width - indent.length));
+  const paused = (spec.field === "maxMessages" || spec.field === "historyMaxChars") && settings.historyEnabled === false;
+  const helpText = conflict ? limits : paused ? "Conversation history stays off when you edit this limit."
+    : [output?.text, spec.description].filter(Boolean).join(" ");
+  const help = wrapTextWithAnsi(helpText, Math.min(72, width - indent.length));
   if (body.length + help.length <= height) {
     if (body.length + help.length < height) body.push("");
     body.push(...help.map(line => indent + theme.fg("muted", line)));

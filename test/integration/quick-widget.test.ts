@@ -62,7 +62,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.sent).toEqual([]);
   });
 
-  it.each(["", "  \t"])("opens the centered Workspace directly from a blank editor (%j)", async draft => {
+  it.each(["", "  \t"])("docks Quick Empty above a blank editor (%j) and opens Workspace with w", async draft => {
     const h = await makeHarness({ configureModel: false, widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, input } = h.renderer!;
     h.setEditorText(draft);
@@ -73,12 +73,26 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const screen = () => (tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines)
       .map(stripTerminalSequences).join("\n");
     expect(tui.getFocusedComponent()).not.toBe(editor);
-    expect(h.customOptions).toEqual([{ overlay: true, overlayOptions: expect.objectContaining({ anchor: "center" }) }]);
-    expect(h.context.ui.setWidget).not.toHaveBeenCalledWith(expect.stringMatching(/^pi-prompt-refine-quick-/), expect.any(Function), expect.anything());
-    expect(h.widgetLines(100)).toEqual([]);
+    expect(h.customOptions).toEqual([]);
+    expect(h.widgetLines(100).map(stripTerminalSequences).join("\n")).toContain("No prompt to refine yet.");
+    expect(screen()).toContain("Esc Editor");
+    expect(screen()).not.toMatch(/Enter Refine|No current prompts\./);
+    const { terminal } = h.renderer!;
+    const { columns, rows } = terminal;
+    Object.assign(terminal, { columns: 48, rows: 18 });
+    tui.renderNow();
+    expect(screen()).toContain("w Workspace · ? Help");
+    expect(screen()).toContain("Esc Editor");
+    Object.assign(terminal, { columns, rows });
+    tui.renderNow();
+    input("\r"); tui.renderNow();
+    expect(screen()).toContain("No prompt to refine yet.");
+    input("w"); tui.renderNow();
     expect(screen()).toContain("No current prompts.");
     input("\x1b[C"); tui.renderNow();
     expect(screen()).toContain("Settings");
+    input("\x1b"); tui.renderNow();
+    expect(screen()).toContain("No prompt to refine yet.");
     input("\x1b"); await view; tui.renderNow();
     expect(tui.getFocusedComponent()).toBe(editor);
     expect(tui.hasOverlay()).toBe(false);
@@ -110,7 +124,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     }
     const view = kind === "draft" ? shortcut(h, "ctrl+\\")(h.context) : openQuickRun(h);
     if (kind === "next run") await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
-    else expect(screen()).toContain("Result Notes");
+    else expect(screen()).toContain("Result notes");
     input(kind === "draft" ? "r" : "p");
     await vi.waitFor(() => expect(screen()).toContain("Dock choice A"));
     expect(lines()).toHaveLength(16);
@@ -231,7 +245,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     input("m");
     for (const key of "alternate") input(key);
     input("\r");
-    await vi.waitFor(() => expect(screen()).toMatch(/alternate.*\n.*\n.*Refining/));
+    await vi.waitFor(() => expect(screen()).toMatch(/Alternate optimizer.*\n.*\n.*Refining/));
     expect(lines()).toHaveLength(height);
     expect(editorRow()).toBe(row);
     const longerResult = ["Long result", ...Array.from({ length: 14 }, (_, i) => `Result line ${i + 2}`), "End of longer result"];
@@ -309,7 +323,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     await view;
     expect(tui.getFocusedComponent()).toBe(editor);
     expect(tui.hasOverlay()).toBe(false);
-    expect(h.notifications.at(-1)).toContain("Prompt refined.");
+    expect(h.notifications.at(-1)).toContain("Result in editor, not sent.");
     input("\x1b[45;5u"); // Pi's default ctrl+- binding, encoded with CSI u.
     expect(h.getEditor()).toBe("Draft A");
     expect(h.sent).toEqual([]);
@@ -342,7 +356,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const anchor = tui.getFocusedComponent();
     input("w");
     expect(screen()).toMatch(/Prompts +Settings/);
-    expect(screen()).toContain("Running");
+    expect(screen()).toContain("Refining");
     expect(lines()).toEqual([]);
     input("u"); input("p");
     expect(screen()).toContain("Captured wording");

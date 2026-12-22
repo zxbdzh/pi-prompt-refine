@@ -37,7 +37,8 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const view = harness.command("view", harness.context);
     harness.panelInput("\x1b[D");
     harness.panelInput("\t");
-    for (let i = 0; i < 8; i++) harness.panelInput("\x1b[B");
+    harness.panelInput("\t"); // Interface
+    for (let i = 0; i < 3; i++) harness.panelInput("\x1b[B");
     expect(harness.panelLines().join("\n")).toMatch(/› Desktop notifications +Off/);
     expect(harness.panelLines().join("\n")).toContain("Uses OSC 777 to notify on rewrite completion only.");
     harness.panelInput(" ");
@@ -96,7 +97,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     resolve({ content: [{ type: "text", text: JSON.stringify({ prompt: "Automatic visible result", title: "Background refinement" }) }], stopReason: "stop" });
     await flushPromises();
     expect(harness.widgetLines().join("\n")).toContain("1 ready");
-    expect(harness.widgetLines().join("\n")).toContain("Ctrl+\\ Refine · /refine Tasks");
+    expect(harness.widgetLines().join("\n")).toContain("Ctrl+\\ Refine · /refine Prompts");
     expect(harness.widgetLines()).toHaveLength(1);
     expect(harness.customCalls()).toBe(0);
     expect(harness.getEditor()).toBe("Draft B");
@@ -112,7 +113,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     let view = shortcut(harness, "ctrl+\\")(harness.context);
     harness.panelInput("\r");
     await vi.waitFor(() => expect(harness.complete).toHaveBeenCalledTimes(1));
-    expect(harness.panelLines()[1]).toMatch(/Refine\s+fake-chat/);
+    expect(harness.panelLines()[1]).toMatch(/Refine\s+Fake Chat/);
     expect(harness.panelLines()[3]).toMatch(/[\u2801-\u28ff] Refining/);
     harness.panelInput("\x1c"); await view;
     view = shortcut(harness, "ctrl+\\")(harness.context);
@@ -148,7 +149,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(harness.widgetLines().join("\n")).toContain("1 new 12s");
     await panelAction(harness, "q");
-    expect(harness.panelLines().join("\n")).toContain("Done · 12s");
+    expect(harness.panelLines().join("\n")).toContain("Ready · 12s");
     expect(harness.widgetLines()).toEqual([]);
     await panelAction(harness, "a");
     expect(harness.widgetLines()).toEqual([]);
@@ -303,7 +304,9 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
       help += harness.panelLines().join("\n");
     }
     expect(help).toContain("Cycle task models + favorites");
-    harness.panelInput("?");
+    harness.panelInput("\r");
+    expect(harness.complete).toHaveBeenCalledOnce();
+    harness.panelInput("\x1b");
     harness.panelInput("v");
     expect(harness.panelLines().join("\n")).toContain("source");
     harness.panelInput("\r");
@@ -326,6 +329,9 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.holdPanel();
     const view = harness.command("view", harness.context);
     expect(harness.panelLines().join("\n")).toContain("x Stop");
+    harness.panelInput("d"); harness.panelInput("r"); harness.panelInput("\r");
+    expect(signal.aborted).toBe(false);
+    expect(harness.complete).toHaveBeenCalledOnce();
     harness.panelInput("x");
     expect(harness.panelLines().join("\n")).toContain("Same input");
     harness.panelInput("q");
@@ -393,6 +399,8 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(write).not.toHaveBeenCalled();
     harness.complete.mockImplementation(async () => ({ content: [{ type: "text", text: JSON.stringify({ prompt: "retry succeeded" }) }], stopReason: "stop" }));
     harness.panelInput("r");
+    expect(harness.complete).toHaveBeenCalledOnce();
+    harness.panelInput("\r");
     await view;
     await flushPromises();
     expect(harness.widgetLines().join("\n")).toContain("1 new");

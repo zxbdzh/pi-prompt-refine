@@ -1,19 +1,18 @@
-import { stripVTControlCharacters } from "node:util";
-import { isKeyRelease, isKeyRepeat, matchesKey, parseKey, type KeyId, type TUI, type TuiAltScreen, type TuiMainScreen } from "@earendil-works/pi-tui";
+import { isKeyRelease, isKeyRepeat, matchesKey, parseKey, type KeyId, type TUI } from "@earendil-works/pi-tui";
 import { copyToClipboard, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
-import { formatBindingKey } from "../key-hints.js";
+import { acceptanceNotice, type createEditorActions } from "./editor-actions.js";
 import { sanitizeCopiedText } from "../presentation.js";
 import { canOpenQuickWorkspace, isQuickRunning, QUICK_NOTE_KEYS, QuickReader, type QuickQuestion } from "../quick-preview.js";
+import { frameOnScreen } from "../ui/frame-on-screen.js";
 import type { AnimateRun } from "../ui/run-spinner.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import type { RefineWorkspace } from "../workspace.js";
 import type { PanelPlacement } from "../workspace-overlay.js";
 import type { TuiOperations } from "../adapters/tui-operations.js";
 import type { createRequestFlows } from "./request-flows.js";
-import type { createEditorActions } from "./editor-actions.js";
 import type { NativeSkill } from "./skills.js";
 import { t } from "../i18n/index.js";
 
@@ -31,6 +30,7 @@ interface QuickMount {
   operations: TuiOperations;
   check: ReturnType<typeof createRequestFlows>["checkOptimization"];
   model(id: number): void;
+  modelName(model: TaskDisplayRecord["input"]["model"]): string;
   selectedSkill(task: TaskDisplayRecord): NativeSkill | undefined;
   chooseSkill(task: TaskDisplayRecord): void;
   acceptIntoEditor: ReturnType<typeof createEditorActions>["acceptIntoEditor"];
@@ -41,22 +41,11 @@ interface QuickMount {
   close(): void;
 }
 
-function frameOnScreen(tui: TUI, lines: readonly string[]): boolean {
-  const host = tui as TUI & Partial<Pick<TuiAltScreen, "getScreenLines"> & Pick<TuiMainScreen, "captureRenderState">>;
-  const state = host.captureRenderState?.();
-  const screen = state ? state.previousLines.slice(state.previousViewportTop, state.previousViewportTop + tui.terminal.rows)
-    : host.getScreenLines?.();
-  if (!screen) return true;
-  const plain = (line: string) => stripVTControlCharacters(line).trimEnd().normalize("NFKD");
-  const expected = lines.map(plain);
-  const visible = screen.map(plain);
-  return visible.some((line, start) => line === expected[0] && expected.every((text, i) => visible[start + i] === text));
-}
-
 export function mountQuick({ selection, controller, ctx, theme, placement, tui, position, workspace, run, operations,
-  check, model, selectedSkill, chooseSkill, acceptIntoEditor, shortcut, notesMode, draftBodyRows = 7, undoKey, close }: QuickMount) {
+  check, model, modelName, selectedSkill, chooseSkill, acceptIntoEditor, shortcut, notesMode, draftBodyRows = 7, undoKey, close }: QuickMount) {
   const session = controller.getSessionId();
   const round = controller.getRoundId();
+  let headerModel: { id: number; name: string } | undefined;
   const reader = new QuickReader(notesMode !== "hidden", workspace.shortcutHelp);
   let pendingBodyRows: number | undefined = draftBodyRows;
   let expandOnReady = notesMode === "expanded";
@@ -95,13 +84,12 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     pendingWrite = { question, editor, version: controller.getRunVersion(id), noteIndex };
     frame = undefined;
   };
-  const undoHint = undoKey ? `${formatBindingKey(undoKey)} to undo.` : "/refine restore to undo.";
   const accept = (id: number, text: string, noteIndex?: number) => {
     if (!controller.applyResult(id)) return;
     const token = controller.getCandidateToken();
     if (!token || !acceptIntoEditor(ctx, token, text, true, noteIndex)) return;
     close();
-    ctx.ui.notify(`${noteIndex === undefined ? "Prompt refined." : "Prompt and selected note in editor."} ${undoHint}`, "info");
+    ctx.ui.notify(acceptanceNotice(undoKey, noteIndex), "info");
   };
   const copyNote = async (text: string) => {
     copyingNote = true;
@@ -119,7 +107,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     const { rows, columns } = tui.terminal;
     if (!frame || frame.rows !== rows || frame.columns !== columns || frame.version !== controller.getRunVersion(id)) return false;
     if (placement !== "dock" || frameOnScreen(tui, frame.lines)) return true;
-    ctx.ui.notify("Refine wasn't fully visible. Resize the terminal and try again.", "warning");
+    ctx.ui.notify(t("Refine wasn't fully visible. Resize the terminal and try again."), "warning");
     return false;
   };
   return {
@@ -130,7 +118,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       if (page !== "reader") return false;
       const target = record();
       return !reader.help && reader.noteIndex === undefined && !pendingWrite && !!target &&
-        (isQuickRunning(target) ? !target.input.revision : !reader.expanded);
+        (isQuickRunning(target) || !reader.expanded);
     },
     valid: () => !!record(),
     back() {
@@ -159,9 +147,11 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       const runPosition = group.length > 1 ? { current: group.findIndex(r => r.id === id) + 1, total: group.length } : undefined;
       const text = ctx.ui.getEditorText();
       const { rows, columns } = tui.terminal;
+      if (headerModel?.id !== id) headerModel = { id, name: modelName(target.input.model) };
       const lines = reader.render(width, rows, target, runPosition, editorChanged(target, text),
         (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0,
         theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun, draftBodyRows: pendingBodyRows,
+          modelName: headerModel.name, inEditor: controller.getAcceptedEditorRecordId(text) === id,
           skill: canPickSkill(target) ? { name: selectedSkill(target)?.name } : undefined });
       frame = reader.acceptVisible || reader.copyVisible || reader.confirmationVisible
         ? { rows, columns, lines, version: controller.getRunVersion(id), accept: reader.acceptVisible, copy: reader.copyVisible } : undefined;
@@ -217,16 +207,15 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       if (key === "escape" || key === "q") {
         if (reader.help) reader.help = false;
         else if (noteIndex !== undefined) focusNote();
-        else if (isQuickRunning(target)) {
-          operations.stop(id);
-          const parent = target.input.revision && records().find(r => r.id === target.parentId && r.candidate);
-          if (parent) select(parent.id);
-          else close();
-        }
-        else if (reader.expanded) reader.expanded = false;
+        else if (!isQuickRunning(target) && reader.expanded) reader.expanded = false;
         else close();
       } else if (key && ["up","down","pageUp","pageDown","home","end"].includes(key)) reader.scroll(key);
       else if (reader.help) return true;
+      else if (key === "x" && isQuickRunning(target) && !isKeyRepeat(data)) {
+        operations.stop(id);
+        const parent = target.input.revision && records().find(r => r.id === target.parentId && r.candidate?.text);
+        if (parent) select(parent.id);
+      }
       else if (key === "left" || key === "right" || key === "shift+left" || key === "shift+right") {
         const group = runGroup(target);
         if (group.length > 1) {
@@ -254,13 +243,13 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         reader.expanded = !reader.expanded;
       } else if (key === "f" && target.candidate) { workspace.openRevision(id, target.candidate.text); if (workspace.inQuickChild()) page = "revision"; }
       else if (key === "enter" && !isKeyRepeat(data) && target.status === "unsent") run(id);
-      else if (key === "r" && ["cancelled","interrupted","error"].includes(target.status)) {
+      else if (key === "enter" && !isKeyRepeat(data) && ["cancelled","interrupted","error"].includes(target.status)) {
         const validation = check(ctx, target.input.draft, target.input.model);
         if ("error" in validation) ctx.ui.notify(validation.error, "warning");
         else {
           const result = controller.rerunRecord(id, target.input.model, target.input.thinkingLevel);
           if (result.kind === "started") select(result.recordId);
-          else ctx.ui.notify(`Retry unavailable (${result.kind}). Existing work kept.`, "warning");
+          else ctx.ui.notify(t("Retry unavailable ({kind}). Existing work kept.", { kind: result.kind }), "warning");
         }
       } else if (key === "m") model(id);
       else if (reader.expanded || isQuickRunning(target)) return true;

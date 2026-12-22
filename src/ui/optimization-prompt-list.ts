@@ -2,8 +2,8 @@ import { isKeyRelease, parseKey, truncateToWidth, visibleWidth, type Keybindings
 import { t } from "../i18n/index.js";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { validOptimizationPromptName, type OptimizationPromptPreset } from "../config.js";
-import { confirmationKeyHints, fittingKeyHints, type KeyHint } from "../key-hints.js";
-import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
+import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, confirmationKeyHints, fittingKeyHints, hintSeparator, type KeyHint } from "../key-hints.js";
+import { childTitle, panelConfirmation, focusMarker, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import type { PromptInput } from "../prompt-input.js";
 import { selectionWindow } from "../selection-window.js";
@@ -120,20 +120,23 @@ export class OptimizationPromptList {
       return panelConfirmation(layout, theme.fg("text", theme.bold(title)), hints,
         [theme.fg("muted", truncateToWidth(sanitizeTerminalText(entry.label), width))], border);
     }
+    const compact = width < COMPACT_HINT_WIDTH;
     const primary: KeyHint[] = [["Esc", t("Back")], ["n", t("Add")]];
-    if (entry !== this.active) primary.push(["Enter", t("Use")]);
+    if (entry !== this.active) primary.push([compactKey("Enter", compact), t("Use")]);
     if (entry.edit) primary.push(["e", "Edit"]);
     primary.push(["↑↓", t("Move")]);
-    const hints = fittingKeyHints(primary, width, theme, width < 28 ? " " : " · ");
-    const chrome = panelHeader(layout, [theme.fg("text", theme.bold(t("Optimization prompt"))),
-      theme.fg("muted", t("Refine only · Applies next round"))], workspaceTabs(layout, "Settings", theme), hints);
+    const hints = fittingKeyHints(primary, width, theme, hintSeparator(width < COMPACT_SEPARATOR_WIDTH));
+    const tabs = workspaceTabs(layout, "Settings", theme);
+    const titleRoom = tabs.length ? width - visibleWidth(tabs[0]!) - 2 : width;
+    const chrome = panelHeader(layout, [childTitle(t("Settings"), t("Optimization prompt"), titleRoom, theme),
+      theme.fg("muted", t("Refine only · Applies next round"))], tabs, hints);
     const window = selectionWindow(this.entries.length, this.cursor, chrome.layout.bodyHeight, this.start, undefined, 0, this.direction);
     this.start = window.start;
     const body = this.entries.slice(window.start, window.end).map((item) => {
       const focused = item === entry;
-      const marker = focused ? "›" : " ";
+      const marker = focusMarker(focused, theme, width);
       if (width === 1) return marker;
-      const prefix = width > 3 ? `${marker} ${item === this.active ? "●" : "○"} ` : `${marker} `;
+      const prefix = marker + (width > 3 ? (item === this.active ? theme.fg("text", "● ") : theme.fg("muted", "○ ")) : "");
       const label = truncateToWidth(sanitizeTerminalText(item.label), width - visibleWidth(prefix));
       const row = prefix + theme.fg("text", focused ? theme.bold(label) : label);
       return focused ? theme.bg("selectedBg", row + " ".repeat(Math.max(0, width - visibleWidth(row)))) : row;

@@ -16,7 +16,7 @@ interface CommandDependencies {
     "cancelAndDismiss" | "getRoundId" | "getTaskDisplayRecords" | "getAcceptedEditorRecordId">;
   taskPositions: Map<string, TaskPanelPosition>;
   useContext(ctx: ExtensionContext): void;
-  host: Pick<ReturnType<typeof createWorkspaceHost>, "showPreview" | "isInteracting">;
+  host: Pick<ReturnType<typeof createWorkspaceHost>, "showPreview" | "isInteracting" | "discardNextDraft">;
   requests: Pick<ReturnType<typeof createRequestFlows>, "triggerOptimize">;
   models: Pick<ReturnType<typeof createModelSelection>, "selectModel" | "cycleModel">;
   editor: Pick<ReturnType<typeof createEditorActions>, "restoreDraft">;
@@ -38,7 +38,7 @@ export function createCommands({ controller, taskPositions, useContext, host, re
       if (isInteracting()) return;
       useContext(ctx);
       const draft = ctx.ui.getEditorText();
-      if (!draft.trim()) return showPreview(ctx);
+      if (!draft.trim()) return showPreview(ctx, undefined, false, { kind: "draft-request", draft, remembered });
       const position = taskPositions.get(ctx.sessionManager.getSessionId());
       const records = controller.getTaskDisplayRecords();
       const tasks = new Set(records.map(record => record.taskId));
@@ -51,6 +51,7 @@ export function createCommands({ controller, taskPositions, useContext, host, re
     view: (ctx) => showPreview(ctx, undefined, true),
     dismiss: (ctx) => {
       useContext(ctx);
+      host.discardNextDraft();
       controller.cancelAndDismiss();
       notify(ctx, t("Refinement cancelled. Editor unchanged."), "info");
     },

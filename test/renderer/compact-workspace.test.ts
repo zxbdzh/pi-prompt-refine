@@ -59,6 +59,9 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
 
     h.setEditorText(" ");
     const workspace = open();
+    await waitFor("No prompt to refine yet.");
+    expect(frame()).toMatchObject({ width: widgetHost ? 100 : 96, height: 13 });
+    press("w");
     await waitFor("No current prompts.");
     expect(frame()).toEqual(centered(80, 20));
     press(right, tab, enter);
@@ -72,6 +75,8 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
     resize(80, 24);
     expect(frame()).toEqual(centered(72, 16));
     press(esc);
+    await waitFor("No prompt to refine yet.");
+    press(esc);
     await workspace;
     expect(tui.getFocusedComponent()).toBe(editor);
     expect(h.complete).not.toHaveBeenCalled();
@@ -82,22 +87,22 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
     const request = open();
     await waitFor("w Workspace");
     const menu = frame();
-    expect(menu).toMatchObject({ width: 76, height: 13 });
+    expect(menu).toMatchObject({ width: widgetHost ? 100 : 96, height: 13 });
     press("w");
     await waitFor(/Prompt list.*│.*Original prompt/);
     await waitFor(`│ ${draft}`);
-    await waitFor("Esc Back to draft · Enter Continue draft · Tab Read");
+    await waitFor("Enter Continue draft · Tab Read · n New draft · Esc Back to draft · ? Help");
     expect(frame()).toEqual(centered(80, 20));
     resize(48, 18);
     await waitFor(/› Check the cache .* · In Pi editor/);
-    await waitFor("Esc Back · ↵ Continue draft · Tab Read");
+    await waitFor("↵ Continue draft · Tab Read · Esc Back");
     press(tab);
     await waitFor("Original prompt");
     await waitFor("Tab Select");
     press(tab);
     resize(28, 12);
     await waitFor(/› Check[^\n]*… · Pi editor/);
-    await waitFor("Esc ↵ Continue Tab");
+    await waitFor("↵ Continue  Tab  Esc");
     resize(100, 30);
     press(enter);
     await waitFor("Enter Refine");
@@ -108,7 +113,7 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
     const quick = frame();
     press("w");
     await waitFor(/Prompts +Settings/);
-    await waitFor("Esc Close");
+    await waitFor("Esc Back");
     expect(frame()).toEqual(centered(80, 20));
     press(esc);
     await waitFor("Refined prompt");

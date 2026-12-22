@@ -1,3 +1,4 @@
+import type { TaskDisplayRecord } from "./history.js";
 import type { ResultNote } from "./revision-preferences.js";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { ControllerState } from "./request-types.js";
@@ -5,7 +6,26 @@ import { t } from "./i18n/index.js";
 
 /** Keep prose readable on wide terminals; widths are terminal columns, not characters. */
 export const READING_WIDTH = 100;
+export const runLabels = {
+  unsent: "Unsent", queued: "Queued", generating: "Refining", timedOut: "Timed out", error: "Failed",
+  cancelled: "Cancelled", interrupted: "Interrupted", sent: "Sent to Pi", accepted: "Accepted",
+  edit: "Edited", revise: "Revised", refine: "Ready",
+} as const;
+
+export function runStatus(record: Pick<TaskDisplayRecord, "status" | "error" | "kind" | "sentAt" | "acceptedAt">): keyof typeof runLabels {
+  if (record.status === "error" && record.error === "timeout") return "timedOut";
+  if (record.status !== "generated") return record.status;
+  if (record.sentAt !== undefined) return "sent";
+  if (record.acceptedAt !== undefined) return "accepted";
+  return record.kind;
+}
+
 export type PresentationTheme = Pick<Theme, "fg" | "bold">;
+const groupedCount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+
+export function formatCount(value: number): string {
+  return groupedCount.format(value);
+}
 
 export function sanitizeTerminalText(text: string): string {
   return sanitizeCopiedText(text).replace(/\t/g, "    ");
@@ -30,7 +50,7 @@ export function resultHeading(options: SummaryOptions, theme: PresentationTheme,
   const time = `${options.elapsedSeconds}s`;
   const label = state.phase === "generating" ? options.queued ? t("Queued") : t("{spinner} Refining · {time}", { spinner, time })
     : state.phase === "error" ? t("! Failed · {time}", { time })
-      : state.phase === "idle" ? t("Refine") : t("✓ Done · {time}", { time });
+      : state.phase === "idle" ? t("Refine") : t("✓ Ready · {time}", { time });
   const color = state.phase === "error" ? "error" : state.phase === "ready" ? "success" : "accent";
   const warning = state.budget && (state.budget.status !== "ok" || state.budget.message) ? theme.fg("warning", " ⚠") : "";
   return theme.fg(color, theme.bold(label)) + warning;

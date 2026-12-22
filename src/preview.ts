@@ -1,6 +1,6 @@
 import { Markdown, ScrollView, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type MarkdownTheme } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { fittingKeyHints, formatKeyHint, type KeyHint } from "./key-hints.js";
+import { compactKey, COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, fittingKeyHints, keyHelpSections, hintSeparator, type KeyHint } from "./key-hints.js";
 import { panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
 import { formatRunUsage, formatTokenUsage } from "./usage.js";
 import type { ResultNote } from "./revision-preferences.js";
@@ -10,6 +10,7 @@ import { t } from "./i18n/index.js";
 
 export interface PreviewOptions extends SummaryOptions {
   additional?: ResultNote[];
+  skillName?: string;
   draft?: string;
   revisionInstruction?: string;
   editingInstruction?: string;
@@ -53,7 +54,8 @@ function markdownTheme(theme: PreviewTheme): MarkdownTheme {
 export class PreviewPanel implements Component {
   private restorePosition?: number;
   private originalVisible = false;
-  private helpVisible = false;
+  private beforeHelp?: number;
+  get helpVisible(): boolean { return this.beforeHelp !== undefined; }
   private sourceVisible = false;
   private referenceOnly = false;
   private revealOriginal = false;
@@ -100,7 +102,7 @@ export class PreviewPanel implements Component {
       options.candidateText !== this.options.candidateText;
     const textChanged = options.candidateText !== this.options.candidateText || options.draft !== this.options.draft ||
       options.revisionInstruction !== this.options.revisionInstruction || options.editingInstruction !== this.options.editingInstruction || options.previousCandidate !== this.options.previousCandidate;
-    if (options.state.requestId !== this.options.state.requestId) this.helpVisible = false;
+    if (options.state.requestId !== this.options.state.requestId || options.viewKey !== this.options.viewKey) this.beforeHelp = undefined;
     if (options.state.requestId !== this.options.state.requestId ||
       (this.options.state.phase === "generating" && options.state.phase !== "generating")) {
       this.originalVisible = false;
@@ -116,7 +118,8 @@ export class PreviewPanel implements Component {
       JSON.stringify(options.state.usage) !== JSON.stringify(this.options.state.usage) ||
       ((this.helpVisible || this.isEmptyState()) && (options.contextLabel !== this.options.contextLabel ||
         options.state.model?.provider !== this.options.state.model?.provider || options.state.model?.id !== this.options.state.model?.id ||
-        options.canRestore !== this.options.canRestore));
+        options.canRestore !== this.options.canRestore || options.contextUnavailable !== this.options.contextUnavailable ||
+        options.skillName !== this.options.skillName));
     this.options = options;
     if (textChanged) this.rebuildDocument();
     else if (bodyChanged) this.cachedBody = undefined;
@@ -124,7 +127,7 @@ export class PreviewPanel implements Component {
   }
 
   rememberPosition(): void {
-    if (this.options.viewKey) this.positions.set(this.options.viewKey, this.originalVisible || this.helpVisible ? 0 : this.heightAnchor ?? this.scroll.scrollTop);
+    if (this.options.viewKey) this.positions.set(this.options.viewKey, this.originalVisible ? 0 : this.beforeHelp ?? this.heightAnchor ?? this.scroll.scrollTop);
     if (this.positions.size > 100) this.positions.delete(this.positions.keys().next().value!);
   }
 
@@ -137,10 +140,10 @@ export class PreviewPanel implements Component {
     panel.shortcutHelp = this.shortcutHelp;
     panel.referenceOnly = referenceOnly;
     panel.originalVisible = this.originalVisible;
-    panel.helpVisible = !referenceOnly && this.helpVisible;
+    panel.beforeHelp = referenceOnly ? undefined : this.beforeHelp;
     panel.sourceVisible = this.sourceVisible;
     panel.rebuildDocument();
-    panel.restorePosition = this.restorePosition ?? this.heightAnchor ?? this.scroll.scrollTop;
+    panel.restorePosition = (referenceOnly ? this.beforeHelp : undefined) ?? this.restorePosition ?? this.heightAnchor ?? this.scroll.scrollTop;
     return panel;
   }
 
@@ -155,9 +158,14 @@ export class PreviewPanel implements Component {
   }
 
   toggleHelp(): void {
-    this.helpVisible = !this.helpVisible;
+    if (this.beforeHelp === undefined) {
+      this.beforeHelp = this.restorePosition ?? this.heightAnchor ?? this.scroll.scrollTop;
+      this.restorePosition = 0;
+    } else {
+      this.restorePosition = this.beforeHelp;
+      this.beforeHelp = undefined;
+    }
     this.cachedBody = undefined;
-    this.scroll.scrollToStart(); this.heightAnchor = 0;
   }
 
   toggleSource(): void {
@@ -193,6 +201,15 @@ export class PreviewPanel implements Component {
       !this.options.accepted && !this.helpVisible;
   }
 
+  canRefine(): boolean {
+    return !this.helpVisible && this.canRefineDraft();
+  }
+
+  private canRefineDraft(): boolean {
+    return !this.referenceOnly && this.options.state.phase !== "generating" &&
+      (!this.options.candidateText || (!this.originalVisible && !this.sourceVisible));
+  }
+
   private hasActionableCandidate(): boolean {
     return this.options.candidateText !== undefined && !this.options.accepted &&
       this.options.state.phase !== "generating";
@@ -213,35 +230,38 @@ export class PreviewPanel implements Component {
     if (this.helpVisible) {
       lines.push(theme.fg("text", theme.bold(t("Help · Keyboard reference"))), "");
       if (options.accepted) paragraph(t("Read-only snapshot. Edit or send from the main editor."));
-      const helpLine = (...items: KeyHint[]) => lines.push(...wrapTextWithAnsi(items.map((hint) => formatKeyHint(hint, theme)).join(" · "), width));
+      const actions: KeyHint[] = [];
       if (this.hasActionableCandidate()) {
-        helpLine(["a", "Accept into Pi editor"], ["e", "Edit candidate (no model call)"]);
-        if (!options.contextUnavailable) helpLine(["f", "Revise current result with new instructions (model call)"]);
-        if (!options.contextUnavailable) paragraph(t("Inside Revise: Tab to Preferences or full requirements"), "muted");
+        actions.push(["a", options.skillName ? t("Accept into Pi editor with skill") : t("Accept into Pi editor")], ["e", t("Edit candidate (no model call)")]);
+        if (!options.contextUnavailable) actions.push(["f", t("Revise current result with new instructions (model call)")]);
+        actions.push(["d", t("Discard result")]);
       }
-      helpLine(["x/d", t("Stop request / discard result (not just close)")]);
-      helpLine(["z", "Restore draft before acceptance"]);
-      lines.push("", theme.fg("muted", "Refine & navigate"));
-      helpLine(["r", "Refine current draft in this round (model call)"]);
-      if (!options.contextUnavailable) helpLine(["g", "Generate from the same frozen input (model call)"]);
-      helpLine(["m", "Model"], ["c", "Cycle task models + favorites"]);
-      helpLine(["[ / ]", t("Previous / next candidate for this model")]);
-      helpLine(["←/→", t("Page: Preview / Usage / Settings")]);
-      paragraph(t("Requests can run in parallel. Select a run in Prompts to inspect its result."), "muted");
-      helpLine(["o", "Original"], ["v", "Formatted/source"]);
-      helpLine(["↑↓", t("Scroll")], ["PgUp/PgDn", t("Page")]);
-      helpLine(["i", "Input"], ["↑↓", "Settings rows"], ["Tab", "Settings groups"]);
-      helpLine(["Esc", t("Back")], ["?", t("Hide help")]);
+      if (options.state.phase === "generating") actions.push(["x", t("Stop request")]);
+      if (options.canRestore) actions.push(["z", t("Restore draft before acceptance")]);
+      const refine: KeyHint[] = [];
+      if (this.canRefineDraft()) refine.push(["Enter", t("Refine current draft in this round (model call)")]);
+      if (!options.contextUnavailable && (options.candidateText || options.navigation)) refine.push(["g", t("Generate from the same frozen input (model call)")]);
+      refine.push(["m", t("Model")], ["c", t("Cycle task models + favorites")], ["i", t("Input")]);
+      const reading: KeyHint[] = [];
+      if (options.navigation && options.navigation.count > 1) reading.push(["[ / ]", t("Previous / next candidate for this model")]);
+      if (options.candidateText !== undefined) {
+        if (options.draft !== undefined) reading.push(["o", t("Original")]);
+        reading.push(["v", t("Formatted/source")]);
+      }
+      reading.push(["←→", t("Switch between Prompts and Settings")], ["↑↓", t("Scroll")], ["PgUp/PgDn", t("Page")]);
+      lines.push(...keyHelpSections([
+        { title: t("Result actions"), hints: actions },
+        { title: t("Refine"), hints: refine },
+        { title: t("Reading"), hints: reading },
+      ], width, theme), "");
       for (const line of this.shortcutHelp) paragraph(line, "muted");
       if (!options.canRestore) paragraph(t("Nothing to restore."), "muted");
       const model = options.state.model;
       paragraph(model ? t("Model: {model}", { model: `${model.provider}/${model.id}` }) : t("No model"), "muted");
       paragraph(options.contextLabel, "muted");
-      lines.push("");
-    }
-    if (options.candidateText !== undefined) {
+    } else if (options.candidateText !== undefined) {
       if (options.contextUnavailable) {
-        paragraph("Restored result · background not saved. In the task list, press i to copy the original into the current round.", "muted");
+        paragraph(t("Restored result · background not saved. In the task list, press i to copy the original into the current round."), "muted");
         lines.push("");
       }
       if (options.state.phase === "error") {
@@ -276,11 +296,11 @@ export class PreviewPanel implements Component {
         lines.push(...this.draftDocument.render(width));
       }
       if ((this.originalVisible || revised) && options.editingInstruction) {
-        lines.push("", theme.fg("text", theme.bold("Initial editing instruction")), "", ...this.editingDocument.render(width));
+        lines.push("", theme.fg("text", theme.bold(t("Initial editing instruction"))), "", ...this.editingDocument.render(width));
       }
       if (revised) {
-        lines.push("", theme.fg("text", theme.bold("Revision instruction")), "", ...this.revisionDocument.render(width));
-        lines.push("", theme.fg("text", theme.bold("Before revision")), "");
+        lines.push("", theme.fg("text", theme.bold(t("Revision instruction"))), "", ...this.revisionDocument.render(width));
+        lines.push("", theme.fg("text", theme.bold(t("Before revision"))), "");
         if (options.previousCandidate) lines.push(...this.previousDocument.render(width));
         else paragraph(t("Before-revision text was not retained in this record."), "muted");
       }
@@ -303,16 +323,16 @@ export class PreviewPanel implements Component {
         const title = options.revisionInstruction !== undefined ? t("Original task") : t("Submitted original");
         lines.push(theme.fg("text", theme.bold(width >= 40 ? `${title} · ${options.draft.length} chars` : title)));
         lines.push(...this.draftDocument.render(width));
-        if (options.editingInstruction) lines.push("", theme.fg("text", theme.bold("Initial editing instruction")), ...this.editingDocument.render(width));
+        if (options.editingInstruction) lines.push("", theme.fg("text", theme.bold(t("Initial editing instruction"))), ...this.editingDocument.render(width));
         if (options.revisionInstruction !== undefined) {
-          lines.push("", theme.fg("text", theme.bold("Submitted revision instruction")));
+          lines.push("", theme.fg("text", theme.bold(t("Submitted revision instruction"))));
           lines.push(...this.revisionDocument.render(width));
         }
       }
     } else {
       const needsModel = this.isEmptyState() && !options.state.model;
       paragraph(needsModel ? t("No model selected") : options.navigation ? t("No candidate for this model.") : t("No result yet."), "muted");
-      if (options.navigation) paragraph(t("g generates from the same frozen input; r reads the current editor."), "muted");
+      if (options.navigation && !options.contextUnavailable) paragraph(t("g generates from the same frozen input. Enter refines the current draft."), "muted");
       if (needsModel) paragraph(t("Choose one with m or /refine model."), "muted");
     }
     const bounded = lines.map((line) => truncateToWidth(line, width, ""));
@@ -329,7 +349,7 @@ export class PreviewPanel implements Component {
     const pendingRun = options.state.phase === "generating" && !this.referenceOnly;
     const generating = pendingRun && !options.queued;
     const heading = options.accepted
-      ? theme.fg("success", theme.bold(`✓ Accepted · ${options.elapsedSeconds}s`))
+      ? theme.fg("success", theme.bold(t("✓ Accepted · {time}", { time: options.elapsedSeconds })))
       : options.state.phase === "idle" ? "" : resultHeading(options, theme, generating ? runSpinnerFrame() : undefined);
     const header = [theme.fg("text", theme.bold(t("Refine")))];
     const model = options.state.model;
@@ -346,35 +366,38 @@ export class PreviewPanel implements Component {
     const notice = this.referenceOnly ? theme.fg("muted", t("Read-only reference"))
       : options.notice ? theme.fg("muted", sanitizeTerminalText(options.notice)) : "";
     const separator = theme.fg("muted", " · ");
-    const status = (scroll = "") => [editorChanged, pendingRun ? heading : notice || heading, pendingRun ? notice : "", scroll,
+    const skill = options.skillName && this.hasActionableCandidate() && !this.referenceOnly
+      ? `${t("Skill")}  ${sanitizeTerminalText(options.skillName).replaceAll("\n", " ")}` : "";
+    const status = (scroll = "") => [editorChanged, skill, pendingRun ? heading : notice || heading, pendingRun ? notice : "", scroll,
       notice ? "" : theme.fg("muted", metadata), record].filter(Boolean).join(separator);
     header.push(status());
-    if (layout.headerHeight === 1) header[0] = editorChanged || (pendingRun ? heading : header[0]!);
+    if (layout.headerHeight === 1) header[0] = editorChanged || skill || (pendingRun ? heading : header[0]!);
     const warningWidth = editorChanged ? visibleWidth(editorChanged + separator) : 0;
     const spinnerVisible = layout.headerHeight > 1 ? warningWidth < innerWidth : !editorChanged;
     if (generating && spinnerVisible && options.state.recordId !== undefined) animateRun?.(options.state.recordId);
     // Keep the main decision visible; secondary actions remain available in Help.
+    const execute = compactKey("Enter", innerWidth < COMPACT_HINT_WIDTH);
     const primary: KeyHint[] = options.state.phase === "generating"
-      ? [["x", "Stop"]]
+      ? [["x", t("Stop")]]
       : options.accepted
-        ? [["r", innerWidth < 30 ? "Refine" : "Refine draft"], ...(options.canRestore ? [["z", "Restore"] as KeyHint] : [])]
+        ? [[execute, innerWidth < 40 ? t("Refine") : t("Refine draft")], ...(options.canRestore ? [["z", t("Restore")] as KeyHint] : [])]
         : this.hasActionableCandidate()
-          ? [["a", innerWidth < 26 ? "Editor" : "To editor"], ["e", "Edit"],
-            ...(!options.contextUnavailable ? [["f", "Revise"] as KeyHint] : [])]
-          : [["r", options.state.phase === "error" ? "Retry" : "Refine"], ["m", "Model"], ["i", "Input"]];
-    const back: KeyHint = ["Esc", innerWidth < 20 && !!primary.length ? "" : t("Back")];
+          ? [["a", skill ? t("Accept + skill") : innerWidth < 13 ? "" : t("Accept")], ["e", t("Edit")],
+            ...(!options.contextUnavailable ? [["f", t("Revise")] as KeyHint] : [])]
+          : [[execute, options.state.phase === "error" ? t("Retry") : t("Refine")], ["m", t("Model")], ["i", t("Input")]];
+    const back: KeyHint = ["Esc", innerWidth <= 20 && !!primary.length ? "" : t("Back")];
     const help: KeyHint = ["?", innerWidth < 25 && primary.length ? "" : this.helpVisible
-      ? innerWidth < 44 ? t("Hide") : "Hide help": t("Help")];
+      ? innerWidth < 44 ? t("Hide") : t("Hide help"): t("Help")];
     const secondary: KeyHint[] = [];
     const expansion = this.canExpand() && this.expansionHint?.();
     if (expansion) secondary.push(expansion);
-    if (!primary.some(([key]) => key === "i")) secondary.push(["i", "Input"]);
+    if (!primary.some(([key]) => key === "i")) secondary.push(["i", t("Input")]);
     if (options.state.phase !== "generating") {
-      if (!primary.some(([key]) => key === "m")) secondary.push(["m", "Model"]);
-      if (options.navigation && !options.contextUnavailable) secondary.push(["g", "Same input"]);
+      if (!primary.some(([key]) => key === "m")) secondary.push(["m", t("Model")]);
+      if (options.navigation && !options.contextUnavailable) secondary.push(["g", t("Same input")]);
     }
-    const keys = [back, ...primary.slice(0, 1), help, ...primary.slice(1), ...secondary];
-    const hints = this.referenceOnly ? "" : fittingKeyHints(keys, innerWidth, theme, innerWidth < 30 ? " " : " · ");
+    const keys: KeyHint[] = this.helpVisible ? [back, help, ["↑↓", t("Scroll")]] : [back, ...primary.slice(0, 1), help, ...primary.slice(1), ...secondary];
+    const hints = this.referenceOnly ? "" : fittingKeyHints(keys, innerWidth, theme, hintSeparator(innerWidth < COMPACT_SEPARATOR_WIDTH));
     // ScrollView owns offsets/clamping. Explicit viewport composition also works in regular
     // mode, where ScrollView.render() alone returns the entire document without clipping.
     const body = this.scroll.render(Math.min(innerWidth, READING_WIDTH));

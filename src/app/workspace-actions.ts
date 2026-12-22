@@ -1,7 +1,8 @@
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { t } from "../i18n/index.js";
 import { type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { ConfigReader, OptimizationPromptConfig } from "../config.js";
+import { selectedOptimizationPrompt, type ConfigReader, type ContextSettings, type OptimizationPromptConfig } from "../config.js";
+import { minimumRewriteTokens } from "../budget.js";
 import { REFINE_SYSTEM_PROMPT } from "../context.js";
 import type { RefineController } from "../controller.js";
 import type { RefineRequestInput, TriggerResult } from "../request-types.js";
@@ -42,6 +43,7 @@ interface WorkspaceMount {
   ctx: ExtensionContext;
   sessionId: string;
   isClosed(): boolean;
+  skillName: TaskPanelActions["skillName"];
   editorDraft: TaskPanelActions["editorDraft"];
   position: TaskPanelPosition;
   onRevisionRun?(id: number): void;
@@ -55,7 +57,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
   // Runtime-only drafts survive overlay mounts, but never enter history persistence.
   const inputDrafts = new Map<string, string>();
   const revisionDrafts = new Map<string, RevisionDraft>();
-  return ({ ctx, sessionId, isClosed, position, editorDraft,
+  return ({ ctx, sessionId, isClosed, position, editorDraft, skillName,
     openModelPicker, onRevisionRun, finish }: WorkspaceMount): WorkspaceOptions => {
     const runRecord = (id: number) => {
       if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return;
@@ -109,7 +111,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         return {
           selected, temporaryInstruction: source.input.temporaryInstruction,
           save: (selected, temporaryInstruction) => {
-            if (!currentSession()) return "Session changed; no selection applied.";
+            if (!currentSession()) return t("Session changed; no selection applied.");
             const error = controller.updateDraftPreferences(expected, selected, temporaryInstruction);
             if (!error) expected = controller.getRecord(source.id) ?? expected;
             return error;
@@ -160,7 +162,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
       taskPosition: position,
       tasks: {
         records: () => controller.getTaskDisplayRecords(),
-        editorDraft,
+        editorDraft, skillName,
         elapsedSeconds: (id) => controller.getRunElapsed(id),
         launchModel: () => controller.getModel() ? displayModel(controller.getModel()!) : t("No model"),
         showOptimizerQuota,
@@ -182,14 +184,22 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
       context: settings.contextSettings,
       contextEnabled: () => readConfig().projectContext.enabled,
       optimizer: () => {
-        const { thinkingLevel, activeOptimizationPrompt, systemPrompt } = readConfig();
+        const config = readConfig();
+        const { thinkingLevel, activeOptimizationPrompt, systemPrompt } = config;
         const ref = controller.getModel();
         const model = registeredModels(ctx).find((candidate) => ref && sameModel(candidate, ref));
-        const thinkingEnabled = !!model && getSupportedThinkingLevels(model).length > 1;
+        const levels = model ? getSupportedThinkingLevels(model) : [];
+        const thinkingEnabled = levels.length > 1;
+        const effective = model && effectiveThinkingLevel(model, thinkingLevel, ctx.thinkingLevel);
         return {
-          model: ref ? displayModel(ref) : "Not configured",
-          thinking: !model ? t("Unavailable") : !thinkingEnabled ? t("Fixed") : effectiveThinkingLevel(model, thinkingLevel, ctx.thinkingLevel),
-          thinkingDetail: !model ? t("To change thinking, select an available model first.") : !thinkingEnabled ? t("Thinking is fixed for this model.") : `${thinkingSource(thinkingLevel, ctx.thinkingLevel)}. Changes save immediately.`,
+          model: ref ? displayModel(ref) : t("Not configured"),
+          thinking: !effective ? t("Unavailable") : !thinkingEnabled ? t("Fixed") : effective,
+          capacity: model && { maxTokens: model.maxTokens, contextWindow: model.contextWindow,
+            minimumInputTokens: minimumRewriteTokens(selectedOptimizationPrompt(config)),
+            thinkingLevel: effective, canDisableThinking: levels.includes("off") },
+          thinkingDetail: !model || !effective ? t("To change thinking, select an available model first.")
+            : !thinkingEnabled ? t("Thinking is fixed for this model. Level: {level}.", { level: effective })
+            : t("{source}. Changes save immediately.", { source: thinkingSource(thinkingLevel, ctx.thinkingLevel) }),
           thinkingEnabled,
           prompt: activeOptimizationPrompt ?? (activeOptimizationPrompt === null || !systemPrompt ? t("Built-in") : t("Custom (legacy)")),
         };
@@ -209,7 +219,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
             case "invalid": return { message: t("Not persisted · Invalid optimization prompt."), persisted: false };
             case "unchanged": return { message: t("No optimization prompt changes."), persisted: true };
             case "saved": return {
-              message: change.kind === "select" ? t("Optimization prompt selected · Applies next round") : "Optimization prompt saved",
+              message: change.kind === "select" ? t("Optimization prompt selected · Applies next round") : t("Optimization prompt saved"),
               persisted: true,
             };
             case "memory-only": return { message: t("Not persisted · Prompt settings updated in this process only"), persisted: false };
@@ -222,7 +232,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
             switch (await settings.saveSystemPrompt(systemPrompt, text)) {
               case "stale": return stale;
               case "empty": return { message: t("Not persisted · Prompt cannot be empty."), persisted: false };
-              case "unchanged": return { message: "No optimization prompt changes.", persisted: true };
+              case "unchanged": return { message: t("No optimization prompt changes."), persisted: true };
               case "saved": return { message: t("Optimization prompt saved · Applies next round"), persisted: true };
               case "memory-only": return { message: t("Not persisted · Policy applied in this process only"), persisted: false };
             }
@@ -247,9 +257,17 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         return { message: persisted ? t("Thinking level saved") : t("Not persisted · Thinking applied in this process only"), persisted };
       },
       saveContext: async (selected) => {
-        if (!currentSession()) return { message: "Session changed; settings not saved.", persisted: false };
+        if (!currentSession()) return { message: t("Session changed; settings not saved."), persisted: false };
+        const before = settings.contextSettings();
+        const changed = (key: keyof ContextSettings) => selected[key] !== undefined && selected[key] !== before[key];
+        const contextKeys = ["enabled", "instructions", "tree", "skills", "referencedDirectories",
+          "historyEnabled", "maxMessages", "historyMaxChars"] as const;
         const persisted = await settings.saveContext(selected);
-        return { message: persisted ? t("Settings saved · Context applies to next round; limits apply to new work") : t("Not persisted · Settings applied in this process only"), persisted };
+        if (!persisted) return { message: t("Not persisted · Settings applied in this process only"), persisted };
+        const message = [t("Settings saved")];
+        if (contextKeys.some(changed)) message.push(t("Context applies to next round"));
+        if (changed("timeoutMs") || changed("maxOutputTokens")) message.push(t("Running requests unchanged"));
+        return { message: message.join(" · "), persisted };
       },
       revisionDrafts,
       revision: (id) => {
@@ -263,7 +281,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
           key: `${token.sessionId}:${controller.getCandidate()?.recordId ?? token.requestId}`,
           label: `#${controller.getCandidate()!.recordId ?? "?"} · ${displayModel(controller.getCandidate()!.model)}`,
           validateSelection: () => {
-            if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return "Session changed; no selection applied.";
+            if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return t("Session changed; no selection applied.");
             if (!controller.isCandidateCurrent(token)) return t("The result changed. Reopen Revise for the current result.");
             return undefined;
           },
@@ -277,7 +295,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         };
       },
       submit: (text) => {
-        if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return "Session changed; no request sent.";
+        if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return t("Session changed; no request sent.");
         const check = checkOptimization(ctx, text);
         if ("error" in check) return check.error;
         const result = triggerOptimize(ctx, true, text, true, controller.hasWorkspaceContent() ? "capture" : "run");

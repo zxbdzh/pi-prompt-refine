@@ -1,11 +1,15 @@
 import { frameHeader } from "../support/panel-chrome.js";
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { KeybindingsManager, TUI_KEYBINDINGS, visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_CONFIG } from "../../src/config.js";
 import { formatKeyHint } from "../../src/key-hints.js";
+import { PreviewPanel } from "../../src/preview.js";
+import { SettingsPage } from "../../src/ui/settings-page.js";
 import { workspaceLayout } from "../../src/workspace-overlay.js";
-import { type SettingsResult } from "../../src/workspace.js";
-import { create, footer, panelLayout, textOf } from "../support/workspace.js";
+import { RefineWorkspace, type SettingsResult } from "../../src/workspace.js";
+import { getThemeByName } from "../support/pi-theme.js";
+import { create, footer, options, panelLayout, textOf } from "../support/workspace.js";
 
 describe("shared refine workspace", () => {
 
@@ -71,6 +75,19 @@ describe("shared refine workspace", () => {
     }
   });
 
+  it("removes the dirty marker when a staged toggle returns to its original value", () => {
+    const { workspace, theme } = create(24, "dark", true);
+    workspace.openSettings(undefined, 1);
+    const marker = theme.fg("warning", "*");
+    const frame = () => workspace.render(32).join("\n");
+    expect(frame()).not.toContain(marker);
+    workspace.handleInput(" ");
+    expect(frame()).toContain(marker);
+    workspace.handleInput(" ");
+    expect(frame()).not.toContain(marker);
+    workspace.dispose();
+  });
+
   it.each(["dark", "light"])("moves the accent and full-row highlight with Settings focus in %s", (name) => {
     const { workspace, theme, actions } = create(40, name, true);
     const row = (frame: string[], label: string) => frame.find((line) => stripVTControlCharacters(line).includes(label))!;
@@ -79,9 +96,10 @@ describe("shared refine workspace", () => {
       for (const width of [100, 60, 40, 100]) {
         const before = workspace.render(width);
         const selected = row(before, "Project instructions");
-        expect(stripVTControlCharacters(selected)).toMatch(/› Project instructions:? +Off ›/);
-        expect(selected).toContain(theme.getBgAnsi("selectedBg") + theme.fg("accent", "› "));
-        expect(selected).toContain(theme.fg("accent", "Off") + theme.fg("muted", " ›"));
+        expect(stripVTControlCharacters(selected)).toMatch(/› Project instructions:? +Off/);
+        expect(selected).toContain(theme.getBgAnsi("selectedBg") + theme.fg("warning", "*") + theme.fg("accent", "› "));
+        expect(before.join("\n")).toContain("Ctrl+S to save.");
+        expect(selected).toContain(theme.fg("accent", "Off"));
         expect(row(before, "Directory tree")).toContain(theme.fg("muted", "[x] On"));
         workspace.handleInput("\x1b[B");
         const after = workspace.render(width);
@@ -141,7 +159,7 @@ describe("shared refine workspace", () => {
     expect(frameHeader(main).join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Prompts "))));
     expect(frameHeader(settings).join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Settings "))));
     expect(textOf(settings)).toContain(theme.fg("text", theme.bold("Context")));
-    expect(footer(main)[0]).toContain(formatKeyHint(["a", "To editor"], theme));
+    expect(footer(main)[0]).toContain(formatKeyHint(["a", "Accept"], theme));
     expect(footer(settings)[0]).toContain(formatKeyHint(["Enter", "Change"], theme));
     expect(main).toHaveLength(settings.length);
   });
@@ -199,7 +217,6 @@ describe("shared refine workspace", () => {
     const lines = workspace.render(40).map(stripVTControlCharacters);
     const model = lines.findIndex((line) => line.includes("› Model:"));
     expect(lines[model]).toContain("…");
-    expect(lines[model]?.replace(/│\s*$/, "").trimEnd()).toMatch(/›$/);
     expect(lines[model + 1]).toContain("Thinking:");
     workspace.handleInput("\x1b[B");
     expect(workspace.render(40).findIndex((line) => stripVTControlCharacters(line).includes("Model:"))).toBe(model);
@@ -223,13 +240,13 @@ describe("shared refine workspace", () => {
       expect(narrowContext).not.toContain("Names from @directory refs");
       expect(narrowContext).toContain("Sends names from @directory references, not file contents.");
       workspace.openSettings(undefined, 11);
-      expect(row(lines(100), "Request timeout")).toMatch(/60 seconds › +Excludes queue time/);
+      expect(row(lines(100), "Request timeout")).toMatch(/60 seconds +Excludes queue time/);
       const narrowOptimizer = lines(60);
-      expect(row(narrowOptimizer, "Request timeout")).toMatch(/› Request timeout +60 seconds ›$/);
+      expect(row(narrowOptimizer, "Request timeout")).toMatch(/› Request timeout +60 seconds$/);
       expect(narrowOptimizer.join(" ")).toContain("Starts when the request runs, not in queue.");
       workspace.openSettings(undefined, 5);
       const policy = lines(100);
-      expect(row(policy, "Optimization prompt")).toMatch(new RegExp(`${prompt} ›$`));
+      expect(row(policy, "Optimization prompt")).toMatch(new RegExp(`${prompt}$`));
       expect(policy.join(" ")).toContain("not the main agent's prompt. Applies next round.");
       expect(lines(40).join("")).toContain(prompt);
     } finally { workspace.dispose(); }
@@ -244,16 +261,16 @@ describe("shared refine workspace", () => {
       terminal.rows = rows;
       for (const [cursor, value, detail] of [
         [3, /provider\//, ""],
-        [4, /high ›/, "Inherited from current session. Changes save immediately."],
-        [5, /(?:Optimization prompt|Prompt) +›/, "Refine's rewrite policy, not the main agent's prompt. Applies next round."],
-        [10, /65536 tokens/, "Includes reasoning; capped by model capacity."],
+        [4, /high/, "Inherited from current session. Changes save immediately."],
+        [5, /(?:Optimization prompt|Prompt)/, "Refine's rewrite policy, not the main agent's prompt. Applies next round."],
+        [10, /65,536 tokens/, "Includes reasoning; capped by model capacity."],
         [11, /300 (?:seconds)|300s/, "Starts when the request runs, not in queue. Running timers are unchanged."],
-        [12, /100000 (?:characters|chars)/, "Oversized drafts and revision instructions are rejected, not truncated. Existing work is kept."],
+        [12, /100,000 (?:characters|chars)/, "Oversized drafts and revision instructions are rejected, not truncated. Existing work is kept."],
       ] as const) {
         workspace.openSettings(selected, cursor);
         const frame = workspace.render(width);
         const plain = frame.map((line) => stripVTControlCharacters(line).replace(/^│|│$/g, "").trim());
-        const row = plain.find((line) => line.startsWith("› "))!;
+        const row = plain.find((line) => /^\*?› /.test(line))!;
         expect(row).toMatch(value);
         if (cursor !== 3) expect(row).not.toContain("…");
         else if (width === 120) expect(row).toContain(model);
@@ -300,7 +317,7 @@ describe("shared refine workspace", () => {
       id += lines.slice(lastSetting + 1, page).join("");
       workspace.handleInput("\x1b[6~");
     }
-    expect(id).toBe(model);
+    expect(id).toBe(model + "Confirm in the selector to save.");
     workspace.handleInput("\x1b[5~");
     expect(plain().join(" ")).toContain(`${pages - 1}/${pages}`);
     workspace.handleInput("\x1b[B");
@@ -314,7 +331,7 @@ describe("shared refine workspace", () => {
     workspace.openSettings(undefined, 6);
     workspace.handleInput("\x1b[A");
     workspace.handleInput("\x1b[A");
-    expect(stripVTControlCharacters(textOf(workspace.render(40)))).toContain("› Draft: 16000 characters");
+    expect(stripVTControlCharacters(textOf(workspace.render(40)))).toContain("› Draft: 16,000 characters");
     workspace.handleInput("\r");
     expect(stripVTControlCharacters(textOf(workspace.render(40)))).toMatch(/(?:Enter|↵) Stage/);
     workspace.handleInput("\x15"); workspace.handleInput("42000"); workspace.handleInput("\r");
@@ -354,7 +371,7 @@ describe("shared refine workspace", () => {
     const { workspace } = create(40, "dark", true);
     workspace.openSettings(undefined, cursor);
     const hints = footer(workspace.render(100)).map((line) => stripVTControlCharacters(line).replace(/^│|│$/g, "").trim());
-    expect(hints).toEqual([`Esc Close · Ctrl+S Save · ↑↓ Move · Enter ${cursor === 3 ? "Choose" : "Change"} · ←→ Tabs · Tab Group`]);
+    expect(hints).toEqual([`Ctrl+S Save · Enter ${cursor === 3 ? "Choose" : "Change"} · Tab Group · ↑↓ Move · ←→ Tabs · Esc Close`]);
   });
 
   it.each(["dark", "light"])("aligns Settings hints across groups, dirty/disabled states and resize in %s", (name) => {
@@ -383,7 +400,7 @@ describe("shared refine workspace", () => {
             expect(hints).toContain("↑↓ Move");
             if (action) expect(hints).toContain(`Enter ${action}`);
             if (!action) expect(hints).not.toContain("Enter");
-            expect(footerRows[0]).toContain(formatKeyHint(["Ctrl+S", "Save"], theme));
+            expect(footerRows[0]).toContain(formatKeyHint(["Ctrl+S", dirty ? "Save changes" : "Save"], theme));
             expect(footerRows[0]).toContain(formatKeyHint(["Esc", dirty ? "Discard…" : "Close"], theme));
           }
           // Cache hits must retain the packed frame unchanged.
@@ -409,10 +426,10 @@ describe("shared refine workspace", () => {
       expect(footer(workspace.render(24)).map(stripVTControlCharacters).join("\n")).toMatch(/Esc:? Discard/);
     }
     terminal.rows = 5;
-    expect(stripVTControlCharacters(footer(workspace.render(40)).at(-1)!).trim()).toBe("Esc Discard · ^S Save · ↑↓ · ←→ Tabs");
+    expect(stripVTControlCharacters(footer(workspace.render(40)).at(-1)!).trim()).toBe("^S Save · ↵ Choose · Esc Discard");
     workspace.openSettings();
-    expect(stripVTControlCharacters(footer(workspace.render(40)).at(-1)!).trim()).toBe("Esc Close · ^S Save · ↑↓ · ↵ Choose");
-    expect(stripVTControlCharacters(footer(workspace.render(12)).at(-1)!).trim()).toBe("Esc ^S Save");
+    expect(stripVTControlCharacters(footer(workspace.render(40)).at(-1)!).trim()).toBe("^S Save · ↵ Choose · ↑↓ · Esc Close");
+    expect(stripVTControlCharacters(footer(workspace.render(12)).at(-1)!).trim()).toBe("^S Save  Esc");
   });
 
   it("keeps the inactive context notice visible and omits unavailable groups", () => {
@@ -434,7 +451,7 @@ describe("shared refine workspace", () => {
       expect(stripVTControlCharacters(textOf(workspace.render(40)))).toContain(`› ${label}`);
       workspace.handleInput("\x1b[B");
     }
-    for (let i = 0; i < 7; i++) workspace.handleInput("\x1b[B");
+    for (let i = 0; i < 8; i++) workspace.handleInput("\x1b[B");
     workspace.handleInput("\x1b[C");
     workspace.handleInput("\x1b[D");
     expect(stripVTControlCharacters(textOf(workspace.render(40)))).toContain("› Directory tree: [x] On");
@@ -510,7 +527,7 @@ describe("shared refine workspace", () => {
       await vi.advanceTimersByTimeAsync(1);
       const saving = workspace.render(100);
       expect(stripVTControlCharacters(textOf(saving))).toMatch(/› Default model[\s\S]*Thinking +high/);
-      expect(textOf(saving)).toContain("Saving...");
+      expect(textOf(saving)).toContain("Saving…");
       expect(footer(saving)).toEqual(footer(before));
       for (const key of ["\x1b[D", "\x1b[C", "\t", "\x13", "\x1b[Z"]) {
         workspace.handleInput(key);
@@ -696,7 +713,7 @@ describe("shared refine workspace", () => {
       workspace.dispose();
       await vi.advanceTimersByTimeAsync(150);
       const disposed = workspace.render(80);
-      expect(textOf(disposed)).not.toContain("Saving...");
+      expect(textOf(disposed)).not.toContain("Saving…");
       resolve({ message: "Context saved", persisted: true });
       await vi.advanceTimersByTimeAsync(0);
       expect(workspace.render(80)).toEqual(disposed);
@@ -704,5 +721,43 @@ describe("shared refine workspace", () => {
       workspace.handleInput("\r");
       expect(actions.submit).not.toHaveBeenCalled();
     } finally { workspace.dispose(); vi.useRealTimers(); }
+  });
+
+  it("defaults Optimization prompt to Built-in, labels Keyboard shortcuts as Configure, and omits trailing › affordances", () => {
+    const theme = getThemeByName("dark")!;
+    const tui = { terminal: { rows: 40, columns: 100 }, requestRender: vi.fn() } as unknown as TUI;
+    const keys = new KeybindingsManager(TUI_KEYBINDINGS);
+    const preview = new PreviewPanel(options, theme, () => tui.terminal.rows, () => tui.requestRender());
+    const workspace = new RefineWorkspace(preview, tui, theme, keys, {
+      context: () => ({ instructions: "always", tree: true, skills: false }), contextEnabled: () => true,
+      optimizer: () => ({ model: "provider/model", thinking: "high", thinkingEnabled: true }),
+      chooseModel: vi.fn(), editSystemPrompt: vi.fn(), cycleThinking: vi.fn(),
+      shortcutSettings: { active: DEFAULT_CONFIG.shortcuts, saved: () => DEFAULT_CONFIG.shortcuts, save: vi.fn() },
+      saveContext: async () => ({ message: "Saved", persisted: true }), submit: vi.fn(),
+    });
+    workspace.focused = true;
+    try {
+      for (const cursor of [4, 5, 14]) {
+        workspace.openSettings(undefined, cursor);
+        for (const width of [60, 100]) {
+          const rows = workspace.render(width).map((line) => stripVTControlCharacters(line).replace(/^│|│$/g, "").trimEnd());
+          const optRow = rows.find((line) => /Optimization prompt|\bPrompt\b/.test(line));
+          expect(optRow).toContain("Built-in");
+          const shortcuts = rows.find((line) => line.includes("Keyboard shortcuts"));
+          expect(shortcuts).toContain("Configure");
+          for (const row of rows) expect(row).not.toMatch(/›$/);
+        }
+      }
+      const page = new SettingsPage(theme, keys, {
+        context: () => ({ instructions: "always", tree: true, skills: false }), contextEnabled: () => true,
+        optimizer: () => ({ model: "provider/model", thinking: "high", thinkingEnabled: true }),
+        editSystemPrompt: vi.fn(),
+        shortcutSettings: { active: DEFAULT_CONFIG.shortcuts, saved: () => DEFAULT_CONFIG.shortcuts, save: vi.fn() },
+        saveContext: async () => ({ message: "Saved", persisted: true }),
+      }, vi.fn() as never, (width) => panelLayout(width, 40), tui);
+      page.open();
+      expect(stripVTControlCharacters(page.render(100).join("\n"))).toContain("Built-in");
+      page.dispose();
+    } finally { workspace.dispose(); }
   });
 });

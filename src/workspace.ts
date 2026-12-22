@@ -4,7 +4,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { PreviewPanel } from "./preview.js";
 import { panelHeader, WORKSPACE_PAGES, type WorkspacePage } from "./panel-layout.js";
 import { quickPanelHeight, workspaceFrame, workspaceLayout, workspaceOverlayWidth, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
-import { fittingKeyHints } from "./key-hints.js";
+import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, fittingKeyHints, hintSeparator } from "./key-hints.js";
 import { makePromptInput, type PromptInput } from "./prompt-input.js";
 import { READING_WIDTH, sanitizeTerminalText } from "./presentation.js";
 import type { AnimateRun } from "./ui/run-spinner.js";
@@ -38,6 +38,7 @@ interface WorkspaceActions {
   inputDraft?: { text: string; save(text: string): void };
   inputCaptureOnly?(): boolean;
   historyStorage?(): HistoryStorageStatus;
+  returnToQuick?: boolean;
   tasks?: TaskPanelActions;
   taskPosition?: TaskPanelPosition;
   context(): ContextSettings;
@@ -104,6 +105,7 @@ export class RefineWorkspace implements Component, Focusable {
     if (actions.tasks) {
       const taskActions: TaskPanelActions = { ...actions.tasks,
         historyStorage: actions.historyStorage,
+        returnToQuick: actions.returnToQuick,
         inlinePreferences: this.inlinePreferences,
         sessionPreferences: !!actions.sessionPreferences,
         preferences: actions.preferences ? (id, original) => this.openDraftPreferences(id, original) : undefined,
@@ -120,6 +122,7 @@ export class RefineWorkspace implements Component, Focusable {
     this.input = this.makeInput();
     this.input.editor.setText(actions.inputDraft?.text ?? "");
     this.settings = new SettingsPage(theme, keys, {
+      returnToQuick: actions.returnToQuick,
       context: () => actions.context(), contextEnabled: () => actions.contextEnabled(),
       get optimizer() { return actions.optimizer; },
       get chooseModel() { return actions.chooseModel; },
@@ -269,8 +272,9 @@ export class RefineWorkspace implements Component, Focusable {
   get copyingSinglePane(): boolean {
     return this.mode === "main" && !this.preferencePanel && !!this.taskPanel?.copyingSinglePane;
   }
+  isResult(): boolean { return this.mode === "result"; }
   isSettings(): boolean { return this.mode === "context"; }
-  keepsOpenOnIdle(): boolean { return this.isSettings() || this.cancellingOriginal; }
+  keepsOpenOnIdle(): boolean { return this.isSettings() || this.settings.dirty || this.cancellingOriginal; }
   openTasks(focusEditorDraft = false): void { this.taskPanel?.openList(focusEditorDraft); this.switchMode("main"); }
 
   openResult(fromTasks = false): void { this.returnToTasks = fromTasks; this.switchMode("result"); }
@@ -288,6 +292,13 @@ export class RefineWorkspace implements Component, Focusable {
     this.settingsInitialized = true;
     this.settings.open(selected, cursor);
     this.switchMode("context");
+  }
+
+  private confirmSettingsDiscard(): boolean {
+    if (!this.settings.confirmDiscard()) return false;
+    this.switchMode("context");
+    this.refreshSettings();
+    return true;
   }
 
   /** Unhandled keys go to the host for overlay dismissal or guarded actions. */
@@ -334,6 +345,16 @@ export class RefineWorkspace implements Component, Focusable {
       }
       return true;
     }
+    if (this.mode === "result" && this.panel.helpVisible) {
+      if (isKeyRelease(data)) return true;
+      if (refineKey) return this.confirmSettingsDiscard();
+      if (key === "?" || key === "q" || this.keys.matches(data, "tui.select.cancel")) {
+        this.panel.toggleHelp();
+        this.tui.requestRender();
+      } else if ((["tui.editor.cursorUp", "tui.editor.cursorDown", "tui.editor.pageUp", "tui.editor.pageDown"] as const).some(
+        binding => this.keys.matches(data, binding))) return false;
+      return true;
+    }
     const activeTasks = this.mode === "main" ? this.taskPanel : undefined;
     if (activeTasks?.ownsInput()) {
       activeTasks.handleInput(data, refineKey);
@@ -347,7 +368,7 @@ export class RefineWorkspace implements Component, Focusable {
       if (key !== "left" && key !== "right") return false;
     }
     if (refineKey) {
-      if (!activeTasks?.handleInput(data, true)) return false;
+      if (!activeTasks?.handleInput(data, true)) return this.confirmSettingsDiscard();
       this.tui.requestRender();
       return true;
     }
@@ -363,6 +384,7 @@ export class RefineWorkspace implements Component, Focusable {
       this.switchMode("main");
       return true;
     }
+    if (key?.toLowerCase() === "q" || this.keys.matches(data, "tui.select.cancel")) return this.confirmSettingsDiscard();
     if (key?.toLowerCase() === "f") {
       this.openRevision();
       return true;
@@ -438,9 +460,12 @@ export class RefineWorkspace implements Component, Focusable {
     const status = theme.fg(this.inputError ? "warning" : "muted", sanitizeTerminalText(this.inputError || (this.inputKind === "original"
       ? t("Saves without running") : t("Not sent to main agent"))));
     const header = [layout.headerHeight === 1 && this.inputError ? status : title, status];
-    const hints = innerWidth < 30
-      ? fittingKeyHints([["Esc", innerWidth >= 20 ? t("Back") : ""], ["^S", action], ["↵", t("NL")]], innerWidth, theme, " ")
-      : fittingKeyHints([["Esc", t("Back")], ["Ctrl+S", action], ["Enter", t("Newline")]], innerWidth, theme);
+    const compact = innerWidth < COMPACT_HINT_WIDTH;
+    const hints = fittingKeyHints([
+      ["Esc", compact && innerWidth < 20 ? "" : t("Back")],
+      [compactKey("Ctrl+S", compact), action],
+      [compactKey("Enter", compact), compact ? t("NL") : t("Newline")],
+    ], innerWidth, theme, hintSeparator(innerWidth < COMPACT_SEPARATOR_WIDTH));
     const chrome = panelHeader(layout, header, this.inputError && layout.headerHeight < 2 ? [] : metadata, hints);
     const body = this.activeInput.render(Math.min(innerWidth, READING_WIDTH), chrome.layout.bodyHeight);
     if (this.inputError && !layout.headerHeight) body.unshift(status);

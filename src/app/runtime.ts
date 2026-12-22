@@ -52,9 +52,9 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
     changed: () => events.changed(true),
     unsaved: (reason) => {
       if (reason === "failed") {
-        notifyCurrent("This setting is effective now, but writing prompt-refine.json failed; it was not persisted.", "warning");
+        notifyCurrent(t("This setting is effective now, but writing prompt-refine.json failed; it was not persisted."), "warning");
       } else if (currentUiContext) {
-        notify(currentUiContext, "The configuration file contains errors and was not overwritten. This setting is only effective for the current process. Fix the configuration and /reload.", "warning");
+        notify(currentUiContext, t("The configuration file contains errors and was not overwritten. This setting is only effective for the current process. Fix the configuration and /reload."), "warning");
       }
     },
   });
@@ -187,6 +187,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
   });
   function invalidateBinding(): void {
     rpc.clearTracking();
+    host.discardNextDraft();
     skills.clear();
     application.invalidate();
   }
@@ -222,7 +223,10 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
   function useContext(ctx: ExtensionContext): void {
     currentUiContext = ctx;
     const session = ctx.sessionManager.getSessionId();
-    if (controller.getSessionId() !== session) skills.clear();
+    if (controller.getSessionId() !== session) {
+      host.discardNextDraft();
+      skills.clear();
+    }
     controller.ensureSession(session);
   }
 
@@ -248,6 +252,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
     messageStarted(message: unknown, ctx: ExtensionContext) {
       useContext(ctx);
       if (typeof message === "object" && message !== null && "role" in message && message.role === "user") {
+        host.discardNextDraft();
         skills.clear();
         controller.onMessageStarted();
       }

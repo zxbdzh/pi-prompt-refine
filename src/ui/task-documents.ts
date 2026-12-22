@@ -2,7 +2,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { HistoryStorageStatus } from "../history-store.js";
 import { fittingHints, panelHeader, type PanelLayout } from "../panel-layout.js";
-import { fittingKeyHints, keyHelpSections, type KeyHint } from "../key-hints.js";
+import { COMPACT_SEPARATOR_WIDTH, fittingKeyHints, hintSeparator, keyHelpSections, type KeyHint } from "../key-hints.js";
 import { READING_WIDTH, sanitizeTerminalText } from "../presentation.js";
 import { truncatedOutputHint } from "../usage.js";
 import { pending, type TaskContent, type TaskRow } from "./task-content.js";
@@ -19,6 +19,7 @@ interface TaskDocumentOptions {
   retainedEarlier: boolean;
   earlier: boolean;
   editorDraft?: "selected" | "available";
+  returnToQuick?: boolean;
   audit: boolean;
   compareId?: number;
   inline: boolean;
@@ -48,7 +49,7 @@ export function renderTaskDocument(
     title = t("{kind} · {label}", { kind: page.kind === "usage" ? t("Usage") : t("Reference"), label });
     if (page.kind === "reference") body.push(...content.reference(row));
     else {
-      body.push(content.muted(t("{model} · Thinking {level}", { model: `${record.input.model.provider}/${record.input.model.id}`, level: record.input.thinkingLevel ?? t("default") })));
+      body.push(content.muted(t("{model} · Thinking: {level}", { model: `${record.input.model.provider}/${record.input.model.id}`, level: record.input.thinkingLevel ?? t("default") })));
       if (options.audit) body.push(content.muted(t("p Submitted preferences · read-only")));
       body.push(...content.usageDetails(row, width));
     }
@@ -67,19 +68,19 @@ export function renderTaskDocument(
     const warning = status.state === "unavailable";
     const label = theme.fg(failed ? "error" : warning ? "warning" : "muted", labels[status.state]);
     const counts = [
-      status.memoryOnlyIds.length ? theme.fg("warning", `${status.memoryOnlyIds.length} memory-only / pending`) : "",
-      status.omittedIds.length ? theme.fg("warning", `${status.omittedIds.length} capacity omissions`) : "",
+      status.memoryOnlyIds.length ? theme.fg("warning", t("{count} memory-only / pending", { count: status.memoryOnlyIds.length })) : "",
+      status.omittedIds.length ? theme.fg("warning", t("{count} capacity omissions", { count: status.omittedIds.length })) : "",
     ].filter(Boolean);
     const separator = theme.fg("muted", " · ");
     const summary = status.state === "saving" || status.state === "saved"
       ? fittingHints([truncateToWidth(label, width, "…"), ...counts], width, separator)
       : [label, ...counts].join(separator);
     body.push(summary,
-      "", content.heading("File"), theme.fg("text", sanitizeTerminalText(status.path ?? "Not available")),
-      "", content.heading("Confirmed saved runs"), content.muted(status.savedIds.map((id) => `#${id}`).join(", ") || "None"),
-      "", content.heading("Memory-only / pending runs"), theme.fg(status.memoryOnlyIds.length ? "warning" : "muted", status.memoryOnlyIds.map((id) => `#${id}`).join(", ") || "None"),
-      "", content.heading("Capacity omissions"), theme.fg(status.omittedIds.length ? "warning" : "muted", status.omittedIds.map((id) => `#${id}`).join(", ") || "None"),
-      "", content.muted("Memory-only includes changes to previously saved runs whose latest state is not saved yet. Unsent drafts are not saved. Limit: 100 runs / 2 MiB. Minimal prompts/results only; full background is not saved."));
+      "", content.heading(t("File")), theme.fg("text", sanitizeTerminalText(status.path ?? t("Not available"))),
+      "", content.heading(t("Confirmed saved runs")), content.muted(status.savedIds.map((id) => `#${id}`).join(", ") || t("None")),
+      "", content.heading(t("Memory-only / pending runs")), theme.fg(status.memoryOnlyIds.length ? "warning" : "muted", status.memoryOnlyIds.map((id) => `#${id}`).join(", ") || t("None")),
+      "", content.heading(t("Capacity omissions")), theme.fg(status.omittedIds.length ? "warning" : "muted", status.omittedIds.map((id) => `#${id}`).join(", ") || t("None")),
+      "", content.muted(t("Memory-only includes changes to previously saved runs whose latest state is not saved yet. Unsent drafts are not saved. Limit: 100 runs / 2 MiB. Minimal prompts/results only; full background is not saved.")));
   } else {
     const row = options.row;
     if (options.notice) body.push(content.heading(t("Feedback")), theme.fg(options.noticeColor, sanitizeTerminalText(options.notice)), "");
@@ -89,7 +90,8 @@ export function renderTaskDocument(
       if (row.record.error === "truncated") body.push(theme.fg("warning", truncatedOutputHint(row.record.usage)));
     }
     if (row || options.editorDraft === "selected") body.push(content.muted(t("Focus: {focus}", { focus: options.inspecting || options.reading ? t("Reading · ↑↓ scroll") : t("List · ↑↓ select") })), "");
-    const hints: KeyHint[] = [["Esc", options.inspecting || options.retainedEarlier ? t("Back") : options.editorDraft ? t("Back to draft") : t("Close workspace")], ["?", t("Available actions and full feedback")]];
+    const hints: KeyHint[] = [["Esc", options.inspecting || options.retainedEarlier ? t("Back")
+      : options.editorDraft ? t("Back to draft") : options.returnToQuick ? t("Back to Quick") : t("Close workspace")], ["?", t("Available actions and full feedback")]];
     const expansion = options.expansion;
     if (expansion) hints.push(expansion);
     const inline = options.inline;
@@ -103,13 +105,13 @@ export function renderTaskDocument(
     if (options.preferences) hints.push(["p", inline ? t("More preferences; l manages the library") : t("Preferences for this original or its next run")]);
     if (options.sessionPreferences) hints.push(["P", t("Session preferences for new prompts")]);
     if (row) {
-      hints.push(["i", row.record.input.contextUnavailable ? "Copy to current" : "Edit original"]);
-      if (row.record.status !== "unsent") hints.push(["u", "Usage and submitted preferences"]);
-      if (!row.record.input.contextUnavailable) hints.push(["m", "Run model"]);
-      if (!row.original && pending(row.record)) hints.push(["x", "Stop"]);
+      hints.push(["i", row.record.input.contextUnavailable ? t("Copy to current") : t("Edit original")]);
+      if (row.record.status !== "unsent") hints.push(["u", t("Usage and submitted preferences")]);
+      if (!row.record.input.contextUnavailable) hints.push(["m", t("Run model")]);
+      if (!row.original && pending(row.record)) hints.push(["x", t("Stop")]);
       if (!row.original && row.record.candidate) {
-        hints.push(["a", "Accept into Pi editor"]);
-        if (!row.record.input.contextUnavailable && options.revise) hints.push(["f", "Revise"]);
+        hints.push(["a", t("Accept into Pi editor")]);
+        if (!row.record.input.contextUnavailable && options.revise) hints.push(["f", t("Revise")]);
         if (options.inspecting) {
           hints.push(["e", t("Edit result")], ["o", t("Switch result/reference")]);
           if (row.records.some((record) => record.id !== row.record.id && record.candidate)) hints.push(["c", options.compareId === undefined ? t("Compare") : t("Next comparison")]);
@@ -128,7 +130,8 @@ export function renderTaskDocument(
   }
   const lines = [...content.wrapped(body.join("\n"), width), ...help];
   const footer = fittingKeyHints([["Esc", t("Back")], ["↑↓", t("Scroll")],
-    ...(page.kind === "usage" && options.audit ? [["p", t("Submitted preferences")] as const] : [])], layout.innerWidth, theme);
+    ...(page.kind === "usage" && options.audit ? [["p", t("Submitted preferences")] as const] : [])], layout.innerWidth, theme,
+  hintSeparator(layout.innerWidth < COMPACT_SEPARATOR_WIDTH));
   const heading = content.heading(title);
   const last = lines.length;
   const statusWidth = `${last}–${last} / ${last} lines`.length;

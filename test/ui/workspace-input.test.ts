@@ -28,11 +28,18 @@ describe("shared refine workspace", () => {
   it.each(["dark", "light"])("shares footer key styles with the reading and input pages in %s", (name) => {
     const { workspace, panel, theme } = create(40, name, true);
     const main = textOf(workspace.render(100));
-    for (const hint of [["a", "To editor"], ["e", "Edit"], ["f", "Revise"], ["Esc", "Back"], ["?", "Help"]] as const) {
+    for (const hint of [["a", "Accept"], ["e", "Edit"], ["f", "Revise"], ["Esc", "Back"], ["?", "Help"]] as const) {
       expect(main).toContain(formatKeyHint(hint, theme));
     }
+    workspace.openResult();
     panel.toggleHelp();
-    expect(textOf(workspace.render(100))).toContain(formatKeyHint(["r", "Refine current draft in this round (model call)"], theme));
+    expect(textOf(workspace.render(100))).toContain(theme.fg("accent", theme.bold("Enter")));
+    for (const key of ["a", "d", "g", "x", "\r", "f", "i", "\x1b[C"]) {
+      expect(workspace.handleInput(key)).toBe(true);
+      expect(textOf(workspace.render(100))).toContain("Keyboard reference");
+    }
+    workspace.handleInput("\x1b");
+    expect(textOf(workspace.render(100))).toBe(main);
     workspace.openSettings();
     expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Ctrl+S", "Save"], theme));
     workspace.handleInput("\x1b[D");
@@ -65,7 +72,7 @@ describe("shared refine workspace", () => {
         expect(terminal.rows).toBe(rows); // Editor facade must not mutate the host.
         if (width >= 40 && rows >= 16) {
           expect(stripVTControlCharacters(textOf(input))).toContain("Esc Back");
-          expect(stripVTControlCharacters(textOf(input))).toContain("Ctrl+S Refine");
+          expect(stripVTControlCharacters(textOf(input))).toMatch(/(?:Ctrl\+S|\^S) Refine/);
           expect(stripVTControlCharacters(textOf(context))).toMatch(/(?:Ctrl\+S|\^S) Save/);
         }
       }

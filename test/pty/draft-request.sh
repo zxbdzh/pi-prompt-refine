@@ -35,7 +35,6 @@ resize_draft() {
     sleep .05
   done
   screen | rg -Fxq -- "$editor"
-  if (( width > 76 )); then width=76; fi
   printf -v horizontal '%*s' "$((width - 2))" ''
   horizontal=${horizontal// /─}
   wait_for "╭${horizontal}╮"
@@ -49,7 +48,7 @@ capture() {
 
 wait_for 'Ctrl+\  Refine'
 key C-\\
-wait_for 'No current prompts.'
+wait_for 'No prompt to refine yet.'
 key Escape
 sleep .2
 original='Review the scheduling options · 核对调度方案'
@@ -60,7 +59,7 @@ wait_for 'Offline writer · medium · m Model'
 wait_for 's Select'
 wait_for 't Edit · r Saved'
 wait_for 'Enter Refine · Space Toggle · ↑↓ Move'
-wait_for 'Esc Cancel · w Workspace · ? Help'
+wait_for 'w Workspace · Esc Editor · ? Help'
 if screen | rg -q 'Enter Select|p Preferences'; then exit 1; fi
 capture initial-100x30
 resize_draft 76x24
@@ -116,7 +115,8 @@ key w
 wait_for 'In Pi editor'
 wait_for 'Original prompt'
 wait_for "│ $original"
-wait_for 'Esc Back to draft · Enter Continue draft · Tab Read'
+wait_for 'Enter Continue draft · Tab Read'
+wait_for 'Esc Back to draft'
 capture workspace-draft
 key Enter
 wait_for 'Enter Refine'
@@ -157,7 +157,7 @@ wait_for 'Run 2/2'
 key Left
 wait_for 'Compare the scheduling options'
 key a
-wait_for 'Prompt refined.'
+wait_for 'Result in editor, not sent.'
 [[ $(count) == 2 ]]
 if grep -q '^user message_start$' "$box/events"; then exit 1; fi
 printf '%s: all sizes; two optimizer requests; no user message sent\n' "$theme"

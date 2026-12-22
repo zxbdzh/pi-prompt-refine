@@ -70,7 +70,7 @@ describe("native overlay workspace", () => {
         } else if (page === "Settings") {
           input("\x1b[D");
           input("\x1b[A"); // Project context master switch.
-          for (let i = 0; i < 5; i++) input("\x1b[B"); // History messages.
+          for (let i = 0; i < 6; i++) input("\x1b[B"); // History messages.
           input("\r");
           expect(text()).toContain("Esc Cancel");
           input("\x1b");
@@ -164,7 +164,7 @@ describe("native overlay workspace", () => {
       await vi.waitFor(() => expect(readScreen().join("\n")).toContain(lines[0]));
       input("c");
       expect(readScreen().join("\n")).toContain("Compare results");
-      expect(readScreen().join("\n")).toContain("a #2 to editor");
+      expect(readScreen().join("\n")).toContain("a Accept #2");
       input("\x1b[6~");
       const compared = readScreen().filter(line => /Candidate B line \d/.test(line));
       expect(compared.length).toBeGreaterThan(2);

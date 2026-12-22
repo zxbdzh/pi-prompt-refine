@@ -63,6 +63,10 @@ wait_for '@refine-tab-fixture.md'
 key C-u
 if rg -qx 'fixture stream' "$box/events"; then exit 1; fi
 key C-\\
+wait_for 'No prompt to refine yet.'
+capture quick-empty
+assert_cursor quick-empty 0
+key w
 wait_for 'No current prompts.'
 capture empty
 assert_cursor empty 0
@@ -73,6 +77,8 @@ key Escape
 wait_for 'No current prompts.'
 key Right
 wait_for 'Context changes take effect next round'
+key Escape
+wait_for 'No prompt to refine yet.'
 key Escape
 sleep .15
 key -l 'Focus returned'
@@ -127,19 +133,25 @@ key C-\\
 wait_for 'Enter Refine'
 key Enter
 wait_for 'Refining'
-wait_for 'Esc Cancel'
+wait_for 'Esc Hide'
 wait_for 'w Workspace'
 wait_for 'Preferences: None'
 capture refining
 key Escape
 for ((i=0; i<100; i++)); do
-  if ! screen | rg -Fq 'Esc Cancel'; then break; fi
+  if ! screen | rg -Fq 'Esc Hide'; then break; fi
   sleep .05
 done
-! screen | rg -Fq 'Esc Cancel'
+! screen | rg -Fq 'Esc Hide'
 key C-\\
+wait_for 'x Stop'
+key x
 wait_for 'Cancelled'
+wait_for 'Enter Retry'
 key r
+wait_for 'Enter Retry'
+capture stopped
+key Enter
 wait_for 'Refining'
 key Enter Enter C-\\
 wait_for '1 running'
@@ -149,14 +161,14 @@ key C-\\
 wait_for 'a Accept'
 capture short
 assert_cursor short 0
-assert_reader_above_editor short 'Review scheduling' '● Refine · ← Run 2/2 → · Ready'
+assert_reader_above_editor short 'Review scheduling' '▪ Refine · ← Run 2/2 → · Ready'
 rg -Fq '←→ Switch' "$out/short.txt"
 rg -Fq 'Esc to return' "$out/short.txt"
 rg -Fq 'm Model' "$out/short.txt"
 if rg -q 'p Preferences|n New draft|w Workspace' "$out/short.txt"; then exit 1; fi
 key -l '?'
 wait_for 'Refine · Help'
-wait_for 'w Workspace'
+wait_for 'Workspace'
 capture help
 key Escape
 wait_for 'Refine · ← Run 2/2 → · Ready'
@@ -175,13 +187,13 @@ key -l 'Keep the second line.'
 wait_for 'Keep the second line.'
 [[ $(rg -c '^fixture stream$' "$box/events") == 2 ]]
 key C-s
-wait_for 'Esc Cancel revision'
+wait_for 'Esc Hide'
 capture revising
 assert_reader_above_editor revising 'Review scheduling' 'Revising'
-rg -Fq '● Refine · ← Run 3/3 →' "$out/revising.txt"
+rg -Fq '▪ Refine · ← Run 3/3 →' "$out/revising.txt"
 rg -Fq '←→ Switch' "$out/revising.txt"
 rg -Fq 'Review the scheduling design and explain the main trade-offs.' "$out/revising.txt"
-wait_for '● Refine · ← Run 3/3 → · Ready'
+wait_for '▪ Refine · ← Run 3/3 → · Revised'
 wait_for 'a Accept'
 key p
 wait_for 'Preferences'
@@ -217,7 +229,7 @@ sleep .2
 wait_for 'Review scheduling'
 wait_for 'a Accept'
 key a
-wait_for 'Prompt refined. Ctrl+- to undo.'
+wait_for 'Result in editor, not sent. Ctrl+- to undo.'
 capture accepted
 assert_cursor accepted 1
 ! rg -q 'a Accept|Esc to return' "$out/accepted.txt"
@@ -230,7 +242,7 @@ screen | rg -qx 'Review scheduling'
 key C-\\
 wait_for 'a Accept'
 key a
-wait_for 'Prompt refined.'
+wait_for 'Result in editor, not sent.'
 key Enter
 wait_for 'Review the scheduling design'
 for ((i=0; i<60 && $(rg -c '^user message_start' "$box/events" || echo 0) == 0; i++)); do sleep .05; done
@@ -243,7 +255,7 @@ key -l 'Long fixture'
 key C-\\
 wait_for 'Enter Refine'
 key Enter
-wait_for '1–9 / 60 lines'
+wait_for '1–10 / 60 lines'
 capture long
 wait_for 'Fixture overlay'
 key C-\\ a Enter
@@ -263,7 +275,7 @@ wait_for 'a Accept'
 t send-keys -H 1b 5b 34 7e  # legacy End: ESC [ 4 ~
 wait_for '60. Compare'
 t send-keys -H 1b 5b 31 7e  # legacy Home: ESC [ 1 ~
-wait_for '1–9 / 60 lines'
+wait_for '1–10 / 60 lines'
 key PageDown
 sleep .13
 capture scrolled
@@ -278,7 +290,7 @@ for pair in 80x24 160x50 240x60 48x18 40x12; do
   sleep .18
   wait_for 'a Accept'
   capture "ready-$pair"
-  if [[ ${pair%x*} -ge 80 ]]; then wait_for '? Help'; fi
+  if [[ ${pair%x*} -ge 160 ]]; then wait_for '? Help'; fi
 done
 key v
 wait_for 'Esc Collapse'

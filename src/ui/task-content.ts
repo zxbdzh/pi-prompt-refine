@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatKeyHint } from "../key-hints.js";
 import { compactFocusHeading, focusHeading } from "../panel-layout.js";
-import { READING_WIDTH, resultNoteHint, resultNoteLines, sanitizeTerminalText } from "../presentation.js";
+import { READING_WIDTH, formatCount, resultNoteHint, resultNoteLines, runLabels, runStatus, sanitizeTerminalText } from "../presentation.js";
 import { cacheHitRate, formatReferenceCost, totalInputTokens, truncatedOutputHint } from "../usage.js";
 import { runSpinnerFrame, type AnimateRun } from "./run-spinner.js";
 import { t } from "../i18n/index.js";
@@ -12,13 +12,12 @@ import { t } from "../i18n/index.js";
 export interface TaskRow { record: TaskDisplayRecord; original: boolean; records: TaskDisplayRecord[] }
 export const pending = (record: TaskDisplayRecord) => record.status === "queued" || record.status === "generating";
 
-// Locale is applied after this module loads, so build the badge copy per call.
-const statusBadges = () => ({
-  unsent: t("○ Unsent"), queued: t("… Queued"), generating: t("◌ Running"), timedOut: t("! Timed out"), error: t("! Failed"),
-  cancelled: t("× Cancelled"), interrupted: t("× Interrupted"), sent: t("✓ Sent to Pi"), accepted: t("✓ Accepted"),
-  edit: t("✓ Edited"), revise: t("✓ Revised"), refine: t("✓ Done"),
-});
-const runBadgeWidth = () => Math.max(...Object.values(statusBadges()).map(visibleWidth));
+const statusSymbols = {
+  unsent: "◦", queued: "▫", generating: "◌", timedOut: "!", error: "!", cancelled: "×", interrupted: "×",
+  sent: "✓", accepted: "✓", edit: "✓", revise: "✓", refine: "✓",
+};
+const statusBadge = (status: keyof typeof runLabels) => `${statusSymbols[status]} ${t(runLabels[status])}`;
+const runBadgeWidth = () => Math.max(...Object.keys(runLabels).map(key => visibleWidth(statusBadge(key as keyof typeof runLabels))));
 const budgetWarning = (record: TaskDisplayRecord) => record.input.budget && (record.input.budget.status !== "ok" || record.input.budget.message) ? "⚠ " : "";
 
 // The Tasks summary stays a single pane; only its prose gets a shorter measure.
@@ -60,20 +59,12 @@ export class TaskContent {
     return this.theme.fg("warning", labels.find((label) => visibleWidth(label) <= width) ?? "⚠");
   }
   badge(record: TaskDisplayRecord): string {
-    return budgetWarning(record) + this.statusBadge(record);
+    return budgetWarning(record) + statusBadge(runStatus(record));
   }
   styledBadge(record: TaskDisplayRecord, spinner?: string): string {
     const warning = budgetWarning(record);
-    const badge = spinner ? `${spinner} ${t("Running")}` : this.statusBadge(record);
+    const badge = spinner ? `${spinner} ${t("Refining")}` : statusBadge(runStatus(record));
     return (warning ? this.theme.fg("warning", warning) : "") + this.theme.fg(this.color(record), badge);
-  }
-  private statusBadge(record: TaskDisplayRecord): string {
-    const badges = statusBadges();
-    if (record.status === "error" && record.error === "timeout") return badges.timedOut;
-    if (record.status !== "generated") return badges[record.status];
-    if (record.sentAt !== undefined) return badges.sent;
-    if (record.acceptedAt !== undefined) return badges.accepted;
-    return badges[record.kind];
   }
   color(record: TaskDisplayRecord): "error" | "warning" | "accent" | "success" | "muted" {
     return record.status === "error" ? "error" : record.status === "interrupted" ? "warning"
@@ -138,7 +129,14 @@ export class TaskContent {
       animation.redraw(record.id);
       status = this.styledBadge(record, runSpinnerFrame());
     }
-    const header = resultPreview ? [this.resultPreviewHeading(row, width, titleText, headingFocused)]
+    const header: string[] = previewDetails && !row.original
+      ? [...this.wrapped([
+        status,
+        this.muted(`${record.input.model.provider} · Thinking: ${record.input.thinkingLevel ?? "default"}`),
+        record.elapsedSeconds !== undefined && record.status !== "queued" && record.status !== "unsent"
+          ? this.muted(`${record.elapsedSeconds}s`) : "",
+      ].filter(Boolean).join(this.muted(" · ")), width)]
+      : resultPreview ? [this.resultPreviewHeading(row, width, titleText, headingFocused)]
       : originalHeading
         ? (besideTitle ? [originalHeading + "  " + status] : [originalHeading, status])
         : besideTitle
@@ -151,12 +149,12 @@ export class TaskContent {
     if (row.original && !options.inline && (record.input.preferences?.length || record.status === "unsent" && options.preferences)) {
       header.push(...this.wrapped(this.muted(this.preferenceSummary(record)), width));
     }
-    if (!row.original && !resultPreview) {
+    if (!row.original && !resultPreview && !previewDetails) {
       const elapsed = record.elapsedSeconds;
       const duration = elapsed !== undefined && record.status !== "queued" && record.status !== "unsent"
         ? this.muted(`${elapsed}s`) : "";
-      const model = this.muted(`${record.input.model.provider} · Thinking ${record.input.thinkingLevel ?? "default"}`);
-      const revision = !previewDetails && record.kind === "revise" && record.parentId ? this.muted(t("Revision of run #{id}", { id: record.parentId })) : "";
+      const model = this.muted(t("{provider} · Thinking: {level}", { provider: record.input.model.provider, level: record.input.thinkingLevel ?? t("default") }));
+      const revision = record.kind === "revise" && record.parentId ? this.muted(t("Revision of run #{id}", { id: record.parentId })) : "";
       const lines = [model, duration, revision].filter(Boolean);
       header.push(...this.wrapped(lines.join(options.taskPreview ? "\n" : this.muted(" · ")), width));
     }
@@ -197,7 +195,7 @@ export class TaskContent {
     ];
     if (!original) body.push(...resultNoteLines(record.candidate?.additional, this.theme));
     if (options.inspecting && original && record.input.editingInstruction) {
-      body.push("", this.heading("Initial editing instruction"), "", this.theme.fg("text", sanitizeTerminalText(record.input.editingInstruction)));
+      body.push("", this.heading(t("Initial editing instruction")), "", this.theme.fg("text", sanitizeTerminalText(record.input.editingInstruction)));
     }
     const pinned = Math.max(Number(headingFocused !== undefined && height > 0), height - 2);
     const fixed = header.slice(0, pinned);
@@ -234,7 +232,7 @@ export class TaskContent {
       [t("Reasoning"), value(record.usage?.reasoning), t("Total"), value(record.usage?.totalTokens)],
     ];
     if (!row.original && record.status !== "unsent") {
-      body.push("", this.heading(record.kind === "edit" ? "Manual edit · no model call" : "Usage · tokens"));
+      body.push("", this.heading(record.kind === "edit" ? t("Manual edit · no model call") : t("Usage · tokens")));
       for (const [a, b, c, d] of pairs) {
         const cell = (label: string, count: string, w: number) => this.muted(label + " ".repeat(Math.max(1, w - label.length - count.length)) + count);
         if (width >= 44) {
@@ -250,25 +248,25 @@ export class TaskContent {
             body.push(this.muted(`${label}: ${cost === undefined ? "—" : `$${cost.toFixed(6)}`}`));
           }
           body.push(this.muted(t("Request-time SDK estimate; not actual billing or subscription quota.")));
-        } else body.push(this.muted("No reliable SDK cost estimate; pricing or usage may be unavailable. Zero-price catalog defaults are treated as unknown."));
+        } else body.push(this.muted(t("No reliable SDK cost estimate; pricing or usage may be unavailable. Zero-price catalog defaults are treated as unknown.")));
       }
     }
     if (!row.original && record.input.budget) {
       const budget = record.input.budget;
-      body.push("", this.heading("Request budget · conservative token estimate"),
-        this.muted(`Input ${budget.inputTokens} + output ${budget.outputTokens} + safety ${budget.safetyTokens} / window ${budget.contextWindow}`));
+      body.push("", this.heading(t("Request budget · conservative token estimate")),
+        this.muted(t("Input {input} + output {output} + safety {safety} / window {window}", { input: formatCount(budget.inputTokens), output: formatCount(budget.outputTokens), safety: formatCount(budget.safetyTokens), window: formatCount(budget.contextWindow) })));
       if (budget.message) body.push(this.theme.fg("warning", sanitizeTerminalText(`⚠ ${budget.message}`)));
     }
     if (!row.original && record.input.contextAudit) {
       const { stage, groups } = record.input.contextAudit;
-      body.push("", this.heading("Context"), this.muted(stage));
+      body.push("", this.heading(t("Context")), this.muted(stage));
       for (const { summary, entries } of groups) {
         body.push(this.muted(summary), ...entries.map((entry) => this.muted(`  ${sanitizeTerminalText(entry)}`)));
       }
     }
-    body.push("", this.heading("Record"), this.muted(`Round ${record.input.roundId ?? "?"} · Task ${record.taskId}${record.archivedAt !== undefined ? " · Earlier context" : ""}`));
-    if (record.input.contextUnavailable) body.push(this.muted("Restored history · background not saved. Press i to copy the original into the current round."));
-    if (!row.original) body.push(this.muted(`#${record.id} · ${record.kind}${record.parentId ? ` from #${record.parentId}` : ""}`));
+    body.push("", this.heading(t("Record")), this.muted(t("Round {round} · Task {task}{suffix}", { round: record.input.roundId ?? "?", task: record.taskId, suffix: record.archivedAt !== undefined ? t(" · Earlier context") : "" })));
+    if (record.input.contextUnavailable) body.push(this.muted(t("Restored history · background not saved. Press i to copy the original into the current round.")));
+    if (!row.original) body.push(this.muted(t("#{id} · {kind}{parent}", { id: record.id, kind: t(record.kind), parent: record.parentId ? t(" from #{id}", { id: record.parentId }) : "" })));
     body.push(this.muted(t("Created {time}", { time: new Date(record.createdAt).toLocaleTimeString() })));
     if (record.acceptedAt !== undefined) body.push(this.muted(t("Accepted into Pi editor: {time}", { time: new Date(record.acceptedAt).toLocaleTimeString() })));
     if (record.sentAt !== undefined) body.push(this.muted(t("Pi started send: {time}", { time: new Date(record.sentAt).toLocaleTimeString() })));
@@ -278,11 +276,11 @@ export class TaskContent {
     const { record } = row;
     const literal = (text: string) => this.theme.fg("text", sanitizeTerminalText(text));
     const lines = [this.heading(t("Original prompt")), "", literal(record.input.draft)];
-    if (record.input.editingInstruction) lines.push("", this.heading("Initial editing instruction"), "", literal(record.input.editingInstruction));
+    if (record.input.editingInstruction) lines.push("", this.heading(t("Initial editing instruction")), "", literal(record.input.editingInstruction));
     if (record.input.revision) {
-      lines.push("", this.heading("Revision instruction"), "", literal(record.input.revision.instruction),
+      lines.push("", this.heading(t("Revision instruction")), "", literal(record.input.revision.instruction),
         "", this.muted(record.parentId ? t("Revision of run #{id}", { id: record.parentId }) : t("Revision")),
-        "", this.heading("Before revision"), "", record.input.revision.previousCandidate
+        "", this.heading(t("Before revision")), "", record.input.revision.previousCandidate
           ? literal(record.input.revision.previousCandidate)
           : this.muted(t("Before-revision text was not retained in this record.")));
     }

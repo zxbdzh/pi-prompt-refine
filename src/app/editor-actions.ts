@@ -1,10 +1,17 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { formatBindingKey } from "../key-hints.js";
 import type { ConfigReader } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { CandidateToken } from "../request-types.js";
 import type { Notify, NotifyIfSameSession } from "./contracts.js";
-import { prepareSkillWrite, type createSkillSelections } from "./skills.js";
+import { prepareSkillWrite, type NativeSkill, type createSkillSelections } from "./skills.js";
 import { t } from "../i18n/index.js";
+
+export function acceptanceNotice(undoKey?: string, noteIndex?: number): string {
+  const target = noteIndex === undefined ? t("Result") : t("Result and selected note");
+  const undo = undoKey ? formatBindingKey(undoKey) : t("/refine restore");
+  return t("{target} in editor, not sent. {undo} to undo.", { target, undo });
+}
 
 interface EditorActionsDependencies {
   controller: Pick<RefineController,
@@ -39,22 +46,38 @@ export function createEditorActions({ controller, skills, readConfig, useContext
     return accepted;
   }
 
+  function applySkillToEditor(ctx: ExtensionContext, skill: NativeSkill, draft: string, current: () => boolean): string | undefined {
+    const sessionId = ctx.sessionManager.getSessionId();
+    if (!current() || ctx.ui.getEditorText() !== draft) return t("The editor or conversation changed. Reopen Refine. Editor unchanged.");
+    const unavailable = skills.check(skill);
+    if (unavailable) return unavailable + " Editor unchanged.";
+    const prepared = prepareSkillWrite(skill, draft, draft, draft);
+    if ("error" in prepared) return prepared.error;
+    try { ctx.ui.setEditorText(prepared.format(draft)); }
+    catch { return t("Could not write the skill command to the Pi editor."); }
+    void skills.recordAcceptance(skill).catch(() => {
+      notifyIfSameSession(sessionId, t("Skill added, but the skill acceptance count could not be saved."));
+    });
+    return undefined;
+  }
+
   async function confirmCurrentDraft(ctx: ExtensionContext, currentDraft: string, purpose: string): Promise<boolean> {
     return ctx.ui.confirm(
       purpose,
-      `Replace the main editor? Current draft:\n---\n${currentDraft}\n---\n\nCancelled if the draft or session changes during confirmation.`,
+      t("Current draft:\n---\n{draft}\n---\n\nCancelled if the draft or session changes during confirmation.", { draft: currentDraft }),
     );
   }
 
-  function acceptCandidate(ctx: ExtensionContext, token: CandidateToken): void {
+  function acceptCandidate(ctx: ExtensionContext, token: CandidateToken, undoKey?: string): void {
     useContext(ctx);
     if (!controller.isCandidateCurrent(token)) return;
     const candidate = controller.getCandidate();
     if (!candidate) return;
     const currentDraft = ctx.ui.getEditorText();
-    let confirmedOverwrite = false;
     if (currentDraft !== candidate.draft) {
-      void confirmCurrentDraft(ctx, currentDraft, "Draft changed").then((confirmed) => {
+      const record = candidate.recordId === undefined ? undefined : controller.getRecord(candidate.recordId);
+      const skill = record && skills.selected(record);
+      void confirmCurrentDraft(ctx, currentDraft, skill ? t("Draft changed · {skill}", { skill: skill.command }) : t("Draft changed")).then((confirmed) => {
         if (!confirmed) return;
         if (!controller.isCandidateCurrent(token) || ctx.ui.getEditorText() !== currentDraft) {
           notifyIfSameSession(token.sessionId, t("Draft, candidate or session changed. Editor unchanged."));
@@ -62,16 +85,15 @@ export function createEditorActions({ controller, skills, readConfig, useContext
         }
         const applied = acceptIntoEditor(ctx, token, currentDraft, true);
         if (applied) {
-          notify(ctx, t("Accepted into editor, not sent. Shortcut views; r refines again."), "info");
+          notify(ctx, acceptanceNotice(undoKey), "info");
         }
       }).catch(() => notifyIfSameSession(token.sessionId, t("Confirmation incomplete. Editor unchanged.")));
       return;
     }
-    confirmedOverwrite = true;
     if (!controller.isCandidateCurrent(token) || ctx.ui.getEditorText() !== currentDraft) return;
-    const applied = acceptIntoEditor(ctx, token, currentDraft, confirmedOverwrite);
+    const applied = acceptIntoEditor(ctx, token, currentDraft, true);
     if (applied) {
-      notify(ctx, t("Accepted into editor, not sent. Shortcut views; r refines again."), "info");
+      notify(ctx, acceptanceNotice(undoKey), "info");
     }
   }
 
@@ -112,7 +134,7 @@ export function createEditorActions({ controller, skills, readConfig, useContext
     const currentDraft = ctx.ui.getEditorText();
     let confirmedOverwrite = false;
     if (currentDraft !== snapshot.applied) {
-      const confirmed = await confirmCurrentDraft(ctx, currentDraft, "Editor changed since acceptance");
+      const confirmed = await confirmCurrentDraft(ctx, currentDraft, t("Editor changed since acceptance"));
       if (!confirmed) return;
       if (!controller.isRestoreCurrent(token) || ctx.ui.getEditorText() !== currentDraft) {
         notifyIfSameSession(token.sessionId, t("Draft or session changed. Restore cancelled."));
@@ -126,5 +148,5 @@ export function createEditorActions({ controller, skills, readConfig, useContext
     }
   }
 
-  return { acceptCandidate, acceptIntoEditor, editCandidate, restoreDraft };
+  return { acceptCandidate, acceptIntoEditor, applySkillToEditor, editCandidate, restoreDraft };
 }

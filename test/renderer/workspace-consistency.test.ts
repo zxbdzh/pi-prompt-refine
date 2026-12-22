@@ -111,7 +111,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(bodyText(lines[divider + 1]!), name).not.toBe("");
         expect(strip(hintStrip), name).not.toMatch(/\s(?:Space|←|→|d|m|f): /);
         if (active === "Settings") expect(strip(hintStrip), name).toMatch(/↑↓ Move|Tab Presets/);
-        if (active === "Prompts") expect(hintStrip).toContain(`${theme.fg("text", theme.bold("a"))} ${theme.fg("muted", "Editor only")}`);
+        if (active === "Prompts") expect(hintStrip).toContain(`${theme.fg("text", theme.bold("a"))} ${theme.fg("muted", "Accept")}`);
         if (active !== "Settings") expect(strip(hintStrip)).toContain("? Help");
         expect(divider, name).toBe(row + 2);
         expect(lines.at(-2)!, name).toContain(hints[0]!);
@@ -134,7 +134,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         const originalAt = runningSummary.indexOf(selectedRun.input.draft);
         expect(originalAt).toBeGreaterThan(1);
         expect(runningSummary.slice(originalAt - 2, originalAt)).toEqual(["Original prompt", ""]);
-        expect(runningFrame.join("\n")).toContain(theme.fg("accent", "◌ Running"));
+        expect(runningFrame.join("\n")).toContain(theme.fg("accent", "◌ Refining"));
         selectedRun.status = "generated";
         selectedRun.candidate = result;
         const completedFrame = frame("Preview / completed", false);
@@ -178,7 +178,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(focusedSetting).toContain(theme.getBgAnsi("selectedBg") + theme.fg("accent", "› "));
         expect(focusedSetting).toMatch(/\x1b\[1mProject instructions *\x1b\[22m/);
         expect(focusedSetting).toContain(theme.fg("accent", "Always"));
-        for (let i = 0; i < 6; i++) input("\x1b[B");
+        for (let i = 0; i < 7; i++) input("\x1b[B");
         const model = frame("Settings / cross-group focus", false).map(strip).join("\n");
         expect(model).toMatch(/› Default model:? +provider\/rewrite-model/);
         input("\x1b[B");
@@ -187,7 +187,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         const optimizer = passivePage("Settings / Optimizer", "Settings", ["Ctrl+S", "Save"]);
         const optimizerText = optimizer.map(strip).join("\n");
         expect(optimizerText).not.toContain("Advanced");
-        expect(optimizerText).toMatch(/› Draft character limit:? +16000 characters/);
+        expect(optimizerText).toMatch(/› Draft character limit:? +16,000 characters/);
         expect(optimizerText.replace(/\s*│\n│\s*/g, " ")).toContain("Oversized drafts and revision instructions are rejected, not truncated.");
         input("\x1b[A"); input("\x1b[A"); input("\x1b[A"); input("\r");
         const policyEditor = frame("Optimization prompt / editor", false).join("\n");
@@ -245,15 +245,16 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         input("\t"); input("\x1b[C");
         const presets = frame("Settings / preset focus").join("\n");
         expect(strip(presets)).toMatch(/● 16,000\s+› ○ 32,000/);
-        expect(presets).toContain(theme.fg("accent", "●"));
+        expect(presets).toContain(theme.fg("text", "●"));
+        expect(presets).toContain(theme.fg("accent", "› ") + theme.fg("muted", "○"));
         expect(strip(presets)).toContain("Value: 16000");
         input("\x1b");
         input("\x15"); input("-1"); input("\r");
-        expect(frame("Settings / validation").join("\n")).toContain(theme.fg("warning", "Enter 0–100000 characters (whole numbers)."));
+        expect(frame("Settings / validation").join("\n")).toContain(theme.fg("warning", "Enter 1–100,000 characters (whole numbers)."));
         Object.assign(terminal, { columns: 32, rows: 9 }); workspace.invalidate();
         const short = frame("Settings / validation after resize", false).join("\n");
         expect(short).toContain(`${theme.fg("text", theme.bold("Esc"))} ${theme.fg("muted", "Cancel")}`);
-        expect(short).toContain(theme.getFgAnsi("warning") + "Enter 0–100000");
+        expect(short).toContain(theme.getFgAnsi("warning") + "Enter 1–100,000");
         expect(strip(short)).toContain("› Value: -1");
         Object.assign(terminal, { columns, rows }); workspace.invalidate();
         input("\x1b"); input("\x1b[D");
@@ -261,7 +262,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(position.selectedId).toBe(1);
         input("\r");
         const details = frame("Result details").join("\n");
-        operationHint(details, "a", columns === 60 ? "Editor" : "To editor");
+        operationHint(details, "a", "Accept");
         operationHint(details, "Esc", "Back");
         operationHint(details, "c", "Compare");
         operationHint(details, "u", "Usage");
@@ -311,7 +312,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         const shortcuts = frameHints(preferences);
         expect(shortcuts).toEqual([preferences.at(-2)]);
         expect(frameHeader(preferences)).toHaveLength(1);
-        for (const [key, label] of [["Esc", "Back"], ["?", "Keys"], ["Space", "Toggle"], ["Enter", "Read"]] as const) {
+        for (const [key, label] of [["Esc", "Back"], ["?", "Help"], ["Space", "Toggle"], ["Enter", "Read"]] as const) {
           operationHint(shortcuts[0]!, key, label);
         }
         expect(preferences.join("\n")).toContain(theme.fg("text", theme.bold("Preserve 中文😀")));

@@ -51,7 +51,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     const { maxDraftChars } = readConfig();
     if (!draft.trim()) return { error: t("The editor is empty; no refinement request was sent.") };
     if (draft.length > maxDraftChars) return { error: t("The draft exceeds {limit} characters; no request was sent, and the existing result was kept.", { limit: maxDraftChars }) };
-    if (!selected) return { error: "No optimizer model is configured; use /refine model to select a text-generation model first." };
+    if (!selected) return { error: t("No optimizer model is configured; use /refine model to select a text-generation model first.") };
     const selection = resolveAvailableModel(ctx.modelRegistry, selected);
     if (selection.kind !== "available") {
       return { error: `Optimizer model is missing or unavailable: ${displayModel(selected)}; no request was sent, and the existing result was kept.` };
@@ -114,7 +114,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     if (result.kind !== "started") {
       ({ historySnapshot, projectLabel, projectWarnings } = previousContext);
     }
-    if (result.kind === "empty") notify(ctx, "The editor is empty; no refinement request was sent.", "info");
+    if (result.kind === "empty") notify(ctx, t("The editor is empty; no refinement request was sent."), "info");
     else if (result.kind === "too-long") notify(ctx, tooMany ? t("Select at most {limit} preferences before optimizing; no request was sent.", { limit: PREFERENCE_SELECTION_LIMIT })
       : `The draft or editing requirements exceed ${maxDraftChars} characters; no request was sent. Reduce the text or selection and try again.`, "warning");
     else if (result.kind === "duplicate" || result.kind === "ready") {
@@ -122,19 +122,20 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     }
     else if (result.kind === "busy") notify(ctx, t("The 100-entry journal is full. Existing work kept."), "warning");
     if (result.kind === "captured" && defaultsTooLong) {
-      const scope = input.preferences?.every((entry) => entry.selectionSource === "project-default") ? t("Project defaults") : input.preferences?.every((entry) => entry.selectionSource === "global-default") ? t("Global defaults") : t("Initial preferences");
-      notify(ctx, `${scope} exceed ${maxDraftChars} characters. Reduce the selection or use c to clear all in Preferences before optimizing.`, "warning");
+      const scope = input.preferences?.every((entry) => entry.selectionSource === "project-default") ? t("Project defaults")
+        : input.preferences?.every((entry) => entry.selectionSource === "global-default") ? t("Global defaults") : t("Initial preferences");
+      notify(ctx, t("{scope} exceed {limit} characters. Reduce the selection or use Ctrl+X to clear all in Preferences before optimizing.", { scope, limit: maxDraftChars }), "warning");
     }
     return result;
   }
 
-  function prepareDraftRequest(ctx: ExtensionContext, draft: string): { input: RefineRequestInput; choice?: RunModel } {
+  function prepareDraftOptions(ctx: ExtensionContext) {
     const model = controller.getModel();
     const registered = model && ctx.modelRegistry.find(model.provider, model.id);
     const choice = model && registered ? {
       model, thinking: effectiveThinkingLevel(registered, readConfig().thinkingLevel, ctx.thinkingLevel),
     } : undefined;
-    return { input: captureOriginalInput(ctx, draft, choice), choice };
+    return { model, choice, preferences: initialPreferences(ctx) };
   }
 
   function startDraftRequest(ctx: ExtensionContext, input: RefineRequestInput, choice: RunModel | undefined,
@@ -232,6 +233,6 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     if (projectWarnings.length) notify(ctx, projectWarnings.join("\n"), "warning");
     updatePresentation();
   }
-  return { checkOptimization, captureOriginalInput, prepareDraftRequest, startDraftRequest, triggerOptimize,
+  return { checkOptimization, captureOriginalInput, prepareDraftOptions, startDraftRequest, triggerOptimize,
     generateSameInput, reviseCandidate, contextLabel, clearContext, reportProject };
 }

@@ -3,8 +3,8 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { stripVTControlCharacters } from "node:util";
 import { DEFAULT_SHORTCUTS, type ShortcutAction, type ShortcutConfig } from "../config.js";
 import { sanitizeTerminalText } from "../presentation.js";
-import { discardKeyHints, fittingKeyHints, formatBindingKey, type KeyHint } from "../key-hints.js";
-import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
+import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, discardKeyHints, fittingKeyHints, formatBindingKey, hintSeparator, type KeyHint } from "../key-hints.js";
+import { childTitle, panelConfirmation, focusMarker, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
 import { selectionWindow } from "../selection-window.js";
 import { bindingActions, bindingLabels, piBindingOwner, shortcutBindingProblem } from "../shortcut-bindings.js";
 import { DelayedProgress } from "./delayed-progress.js";
@@ -24,7 +24,7 @@ const compactLabels = (): Record<ShortcutAction, string> => ({
   selectModel: t("Choose model"), cycleModel: t("Cycle model"), restore: t("Restore draft"),
 });
 const details = (): Record<ShortcutAction, string> => ({
-  optimize: t("Open Refine from the Pi editor."), view: t("Review the current result."),
+  optimize: t("Open Quick or a matching preview from the Pi editor."), view: t("Review the current result."),
   dismiss: t("Cancel the current rewrite without changing the editor."),
   selectModel: t("Choose the default optimizer model."), cycleModel: t("Cycle through task models and favorites."),
   restore: t("Restore the draft from before acceptance."),
@@ -134,12 +134,13 @@ export class ShortcutPage {
       : [["Esc", t("Back")], ...(dirty ? [["Ctrl+S", t("Save")] as const] : []), ["Enter", t("Change")], ["↑↓", t("Move")],
         ...(this.draft[action] !== null ? [["d", "Disable"] as const] : []),
         ...(this.draft[action] !== DEFAULT_SHORTCUTS[action] ? [["r", "Default"] as const] : [])];
-    const narrow = width < 32;
-    const compact = hints.map(([key, label]): KeyHint => [key === "Ctrl+S" ? "^S" : key === "Enter" ? "↵" : key,
+    const narrow = width < COMPACT_HINT_WIDTH;
+    const compact = hints.map(([key, label]): KeyHint => [compactKey(key, narrow),
       key === "↑↓" || (width < 24 && (key === "Esc" || key === "Enter")) || width < 15 ? "" : label]);
-    const footer = fittingKeyHints(narrow ? compact : hints, width, theme, narrow ? " " : " · ");
-    const chrome = panelHeader(layout, [theme.fg("text", theme.bold(t("Keyboard shortcuts")))],
-      workspaceTabs(layout, "Settings", theme), footer);
+    const footer = fittingKeyHints(narrow ? compact : hints, width, theme, hintSeparator(width < COMPACT_SEPARATOR_WIDTH));
+    const tabs = workspaceTabs(layout, "Settings", theme);
+    const titleRoom = tabs.length ? width - visibleWidth(tabs[0]!) - 2 : width;
+    const chrome = panelHeader(layout, [childTitle(t("Settings"), t("Keyboard shortcuts"), titleRoom, theme)], tabs, footer);
 
     const clip = (line: string, room: number) => stripVTControlCharacters(truncateToWidth(line, room, room > 2 ? "…" : ""));
     const names = width < 36 ? compactLabels() : bindingLabels();
@@ -158,12 +159,12 @@ export class ShortcutPage {
     this.start = window.start;
     const rows = bindingActions.slice(window.start, window.end).map(entry => {
       const selected = entry === action;
-      const marker = selected ? "› " : "  ";
-      const label = clip(marker + names[entry], Math.min(width, nameWidth + 2));
+      const marker = focusMarker(selected, theme, width);
+      const label = clip(names[entry], Math.max(0, Math.min(width - 2, nameWidth)));
       const key = (selected ? recording?.candidate : undefined) ?? this.draft[entry];
-      const value = valueRoom > 0 ? " ".repeat(nameWidth + 4 - visibleWidth(label)) +
+      const value = valueRoom > 0 ? " ".repeat(nameWidth + 2 - visibleWidth(label)) +
         theme.fg(key === null ? "muted" : "text", clip(sanitizeTerminalText(keyLabel(key)), valueRoom)) : "";
-      const row = theme.fg("text", selected ? theme.bold(label) : label) + value;
+      const row = marker + theme.fg("text", selected ? theme.bold(label) : label) + value;
       return selected ? theme.bg("selectedBg", row + " ".repeat(width - visibleWidth(row))) : row;
     });
     if (shownFeedback.length && rows.length + shownFeedback.length < bodyHeight) rows.push("");

@@ -49,7 +49,8 @@ describe("quick preview transactions", () => {
     const sessionWrites = h.sessionWrites.length;
     const settings = (label: string) => {
       h.panelInput("w"); h.panelInput("\x1b[D"); h.panelInput("\t");
-      for (let i = 0; i < 6; i++) h.panelInput("\x1b[B");
+      h.panelInput("\t"); // Interface
+      for (let i = 0; i < 2; i++) h.panelInput("\x1b[B");
       expect(screen(h)).toMatch(new RegExp(`› Quick preview notes +${label}`));
     };
     settings("Below result");
@@ -155,7 +156,7 @@ describe("quick preview transactions", () => {
     expect(screen(h)).toContain("[4] Follow-up JSON");
     expect(screen(h)).toContain("请求示例：");
     expect(screen(h)).toContain('"follow_up": "核对目标 😀"');
-    expect(screen(h)).toMatch(/a Accept result \+ note · v(?:\/Esc)? Result · Enter Copy/);
+    expect(screen(h)).toMatch(/a Accept result \+ note · .*Enter Copy · .*v(?:\/Esc)? Result/);
     copy.mockRejectedValueOnce(new Error("clipboard unavailable"));
     h.panelInput("\r");
     await vi.waitFor(() => expect(h.renderer!.writes).toContain(`\x1b]52;c;${Buffer.from(payload).toString("base64")}\x07`));
@@ -324,18 +325,18 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1c"); await view;
     view = h.command("", h.context);
     const summary = screen(h);
-    expect(summary.match(/[\u2801-\u28ff] Running/g)).toEqual(["⠦ Running"]);
-    expect(summary.match(/◌ Running/g)).toHaveLength(4);
+    expect(summary.match(/[\u2801-\u28ff] Refining/g)).toEqual(["⠦ Refining"]);
+    expect(summary.match(/◌ Refining/g)).toHaveLength(4);
     await tick(1);
-    expect(screen(h)).toBe(summary.replace("⠦ Running", "⠧ Running"));
-    expect(h.panelLines(60).join("\n")).not.toMatch(/[\u2801-\u28ff] Running/);
+    expect(screen(h)).toBe(summary.replace("⠦ Refining", "⠧ Refining"));
+    expect(h.panelLines(60).join("\n")).not.toMatch(/[\u2801-\u28ff] Refining/);
     await tick(0);
 
-    expect(screen(h)).toContain("⠇ Running");
+    expect(screen(h)).toContain("⠇ Refining");
     runs[4]!.resolve(refinement(outcome === "Ready" ? "Final result" : ""));
     await flushPromises();
     await tick(0);
-    expect(screen(h)).not.toMatch(/[\u2801-\u28ff] Running/);
+    expect(screen(h)).not.toMatch(/[\u2801-\u28ff] Refining/);
     expect(screen(h)).toContain(outcome === "Ready" ? "Final result" : "Failed");
     h.panelInput("q"); await view;
   });
@@ -393,13 +394,13 @@ describe("quick preview transactions", () => {
     await vi.waitFor(() => expect(screen(h)).toContain("Refining"));
     height(draftHeight);
     await launch("alternate", 2);
-    expect(screen(h)).toMatch(/Run 2\/2.*alternate/);
+    expect(screen(h)).toMatch(/Run 2\/2.*Alternate optimizer/);
     height(draftHeight);
 
     const long = ["First result", ...Array.from({ length: 32 }, (_, i) => `Result line ${i + 1}`), "End of first result"];
     runs[0]!.resolve(refinement(long.join("\n")));
     await flushPromises();
-    expect(screen(h)).toMatch(/Run 2\/2.*alternate/);
+    expect(screen(h)).toMatch(/Run 2\/2.*Alternate optimizer/);
     expect(screen(h)).toContain("Refining");
     height(24);
     h.panelInput("\x1b[D");
@@ -408,7 +409,7 @@ describe("quick preview transactions", () => {
     expect(screen(h)).toContain("End of first result");
     height(24);
     await launch("third", 3);
-    expect(screen(h)).toMatch(/Run 3\/3.*third/);
+    expect(screen(h)).toMatch(/Run 3\/3.*Third optimizer/);
     height(24);
     runs[2]!.resolve(refinement(""));
     runs[1]!.resolve(refinement("Second result"));
@@ -612,7 +613,7 @@ describe("quick preview transactions", () => {
       h.complete.mockImplementationOnce(() => new Promise(() => {}));
       const view = open(h);
       await flushPromises();
-      h.panelInput("\x1b"); await view;
+      h.panelInput("x"); h.panelInput("\x1b"); await view;
     }
     h.setEditorText("Third");
     const view = open(h);
@@ -624,7 +625,7 @@ describe("quick preview transactions", () => {
     h.panelInput("w"); expect(screen(h)).toContain("3 prompts · 3 runs");
     h.panelInput("\x1b");
 
-    h.panelInput("r"); await flushPromises();
+    h.panelInput("\r"); await flushPromises();
     expect(screen(h)).toContain("← Run 2/2 → · Ready");
     expect(screen(h)).toContain("←→ Switch");
     h.panelInput("\x1b[D"); expect(screen(h)).toContain("← Run 1/2 → · Cancelled");
@@ -639,27 +640,29 @@ describe("quick preview transactions", () => {
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
 
-  it("opens Workspace from a cleared editor without cancelling a running rewrite", async () => {
+  it("opens Quick Empty and Workspace without cancelling a running rewrite", async () => {
     const h = await makeHarness();
     const result = deferred<ReturnType<typeof refinement>>();
     h.complete.mockReturnValueOnce(result.promise);
     h.holdPanel();
     const quick = open(h);
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledOnce());
-    h.panelInput("\x1c"); await quick;
+    h.panelInput("\x1b"); await quick;
     h.setEditorText("");
     const workspace = open(h);
-    expect(screen(h).split("\n")[1]).toMatch(/^│\s+Refine\s/);
-    expect(screen(h)).toContain("Running");
-    h.panelInput("\x1b"); await workspace;
+    expect(screen(h)).toContain("No prompt to refine yet.");
+    h.panelInput("w");
+    expect(screen(h)).toContain("Refining");
+    h.panelInput("\x1b"); h.panelInput("\x1b"); await workspace;
     expect(h.complete.mock.calls[0]![2].signal.aborted).toBe(false);
 
     result.resolve(refinement("Finished while hidden"));
     await flushPromises();
     const reopened = open(h);
-    expect(screen(h).split("\n")[1]).toMatch(/^│\s+Refine\s/);
+    expect(screen(h)).toContain("No prompt to refine yet.");
+    h.panelInput("w");
     expect(screen(h)).toContain("Finished while hidden");
-    h.panelInput("\x1b"); await reopened;
+    h.panelInput("\x1b"); h.panelInput("\x1b"); await reopened;
     expect(h.complete).toHaveBeenCalledOnce();
     expect(h.getEditor()).toBe("");
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
@@ -672,20 +675,24 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1c"); await a;
     h.setEditorText("B"); const b = open(h); await flushPromises();
     const [first, second] = h.complete.mock.calls;
-    expect(screen(h)).toContain("Esc Cancel");
-    h.panelInput("?"); expect(screen(h)).toContain("Ctrl+\\ Hide · keep running");
+    expect(screen(h)).toContain("Esc Hide");
+    h.panelInput("?"); expect(screen(h)).toMatch(/Ctrl\+\\ +Hide · keep running/);
     h.panelInput("\x1b");
     expect(second![2].signal.aborted).toBe(false);
     h.panelInput("\x1b"); await b;
+    expect(second![2].signal.aborted).toBe(false);
+    const retry = open(h);
+    h.panelInput("x");
     expect(first![2].signal.aborted).toBe(false);
     expect(second![2].signal.aborted).toBe(true);
-    const retry = open(h);
     expect(screen(h)).toContain("Cancelled");
-    h.setEditorText("C"); h.panelInput("r"); h.panelInput("r"); await flushPromises();
+    h.setEditorText("C"); h.panelInput("r");
+    expect(h.complete).toHaveBeenCalledTimes(2);
+    h.panelInput("\r"); h.panelInput("\r"); await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(3);
     expect(h.complete.mock.calls[2]![1]).toEqual({ ...second![1],
       messages: [{ ...second![1].messages[0], timestamp: expect.any(Number) }] });
-    expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 2\/2 → · Editor changed\s+fake-chat/);
+    expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 2\/2 → · Editor changed\s+Fake Chat/);
     expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
     h.panelInput("\x1b"); await retry;
@@ -709,7 +716,7 @@ describe("quick preview transactions", () => {
     expect(h.complete).toHaveBeenCalledOnce();
     for (const key of "alternate") h.panelInput(key);
     h.panelInput("\r");
-    await vi.waitFor(() => expect(screen(h).split("\n")[1]).toMatch(/Refine.*alternate ·/));
+    await vi.waitFor(() => expect(screen(h).split("\n")[1]).toMatch(/Refine.*Alternate model ·/));
     expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
     expect(h.complete).toHaveBeenCalledTimes(2);
     const [first, comparison] = h.complete.mock.calls;
@@ -727,28 +734,28 @@ describe("quick preview transactions", () => {
     const view = open(h);
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(1));
     h.panelInput("m");
-    await vi.waitFor(() => expect(screen(h)).toContain("Thinking level: low"));
+    await vi.waitFor(() => expect(screen(h)).toContain("Thinking: low"));
     h.panelInput("\x1b[Z");
     h.panelInput("\x1b[Z");
-    expect(screen(h)).toContain("Thinking level: high");
+    expect(screen(h)).toContain("Thinking: high");
     h.panelInput("\r");
     await vi.waitFor(() => expect(screen(h)).not.toContain("Run original with another model"));
     expect(h.complete).toHaveBeenCalledTimes(2);
 
     h.context.thinkingLevel = "medium";
     h.panelInput("\x1b[D");
-    expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 1\/2 → +fake-chat · low · \d+s/);
+    expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 1\/2 → +Fake Chat · low · \d+s/);
     expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
     h.panelInput("\x1b[C");
-    expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 2\/2 → +fake-chat · high · \d+s/);
+    expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 2\/2 → +Fake Chat · high · \d+s/);
     expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
 
     finishes[0]!(refinement("Low result"));
     finishes[1]!(refinement("High result"));
-    await vi.waitFor(() => expect(screen(h)).toMatch(/Refine · ← Run 2\/2 → · Ready +fake-chat · high · \d+s/));
+    await vi.waitFor(() => expect(screen(h)).toMatch(/Refine · ← Run 2\/2 → · Ready +Fake Chat · high · \d+s/));
     expect(screen(h)).toContain("High result");
     h.panelInput("\x1b[D");
-    await vi.waitFor(() => expect(screen(h)).toMatch(/Refine · ← Run 1\/2 → · Ready +fake-chat · low · \d+s/));
+    await vi.waitFor(() => expect(screen(h)).toMatch(/Refine · ← Run 1\/2 → · Ready +Fake Chat · low · \d+s/));
     expect(screen(h)).toContain("Low result");
     expect(h.customCalls()).toBe(1);
     h.panelInput("q");
@@ -779,7 +786,7 @@ describe("quick preview transactions", () => {
     await vi.waitFor(() => expect(screen(h)).toContain("Settings saved"));
     h.panelInput("\x1b");
 
-    h.panelInput("r");
+    h.panelInput("\r");
     await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(2);
     expect(h.notifications.at(-1)).toContain("too-long");
@@ -847,14 +854,14 @@ describe("quick preview transactions", () => {
     if (!expanded) expect(pending).toMatch(/Lines 1–9\/19/);
     h.panelInput("\x1b[F");
     expect(screen(h)).toContain("Previous last");
-    expect(pending).toContain("Esc Cancel revision");
+    expect(pending).toContain("Esc Hide");
     expect(pending).not.toMatch(/a Accept|f Revise/);
     expect(h.panelLines(100)).toHaveLength(height);
-    h.panelInput("?"); expect(screen(h)).toContain("m Model");
+    h.panelInput("?"); expect(screen(h)).toMatch(/m +Model/);
     h.panelInput("\x1b");
     h.panelInput("m"); expect(screen(h)).toContain("Run original with another model");
     h.panelInput("\x1b");
-    await vi.waitFor(() => expect(screen(h)).toContain("Esc Cancel revision"));
+    await vi.waitFor(() => expect(screen(h)).toContain("Esc Hide"));
     expect(h.complete.mock.calls[1]![2].signal.aborted).toBe(false);
     h.panelInput("a"); h.panelInput("y"); h.panelInput("f");
     expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Revising/);
@@ -872,7 +879,7 @@ describe("quick preview transactions", () => {
     finish(revised);
     await flushPromises();
     const ready = screen(h);
-    expect(ready).toContain("Refine · ← Run 2/2 → · Ready");
+    expect(ready).toContain("Refine · ← Run 2/2 → · Revised");
     expect(ready).toContain("Revised candidate");
     expect(ready).not.toContain("Previous last");
     expect(ready).toContain(expanded ? "Esc Collapse" : "v Expand");
@@ -893,6 +900,22 @@ describe("quick preview transactions", () => {
     expect(h.sent).toEqual([]);
   });
 
+  it.each(["\x1b", "q"])("hides a pending revision without stopping it (%j)", async key => {
+    const h = await makeHarness();
+    h.holdPanel();
+    const view = open(h); await flushPromises();
+    const result = deferred<ReturnType<typeof refinement>>();
+    h.complete.mockReturnValueOnce(result.promise);
+    h.panelInput("f"); h.panelInput("Another pass"); h.panelInput("\x13"); await flushPromises();
+    h.panelInput(key); await view;
+    expect(h.complete.mock.calls[1]![2].signal.aborted).toBe(false);
+    result.resolve(refinement("Finished revision")); await flushPromises();
+    const reopened = open(h);
+    expect(screen(h)).toContain("Finished revision");
+    h.panelInput("\x1b"); await reopened;
+    expect(h.complete).toHaveBeenCalledTimes(2);
+  });
+
   it.each([false, true])("cancels only the revision and returns to its source (expanded=%s)", async expanded => {
     const h = await makeHarness();
     h.holdPanel();
@@ -904,8 +927,8 @@ describe("quick preview transactions", () => {
     h.panelInput("f"); h.panelInput("Another pass"); h.panelInput("\x13");
     await flushPromises();
     const signal = h.complete.mock.calls[1]![2].signal;
-    expect(screen(h)).toContain("Esc Cancel revision");
-    h.panelInput("\x1b");
+    expect(screen(h)).toContain("Esc Hide");
+    h.panelInput("x");
     expect(signal.aborted).toBe(true);
     expect(screen(h)).toMatch(/Refine(?: · ← Run 1\/2 →)? · Ready/);
     expect(screen(h)).toContain(expanded ? "Esc Collapse" : "v Expand");

@@ -39,22 +39,22 @@ describe.each(["regular", "fullscreen"] as const)("preference selection terminal
       const selection = render();
       expect(selection).toMatch(/\[x\] Default.* +Global/);
       input("\x1b[C"); input("\t"); input(" "); await settle();
-      expect(render()).toMatch(/Default.* Inherit +›On/);
+      expect(render()).toMatch(/Default.* Inherit +› On/);
       input(" "); await settle(); expect(render()).toContain("Global default saved: Off");
       input("\x1b[Z"); input(" "); await settle(); expect(render()).toContain("Project default saved: On");
-      expect(render()).toMatch(/Default.* ›On +Off/);
-      input("\t"); input(" "); await settle(); expect(render()).toMatch(/Default.* On +›On/);
+      expect(render()).toMatch(/Default.* › On +Off/);
+      input("\t"); input(" "); await settle(); expect(render()).toMatch(/Default.* On +› On/);
       for (const [columns, rows] of [[100, 40], [40, 16], [20, 8], [12, 6], [100, 40]]) {
         Object.assign(terminal, { columns, rows }); panel.invalidate();
         const frame = render();
-        if (columns! >= 40) expect(frame).toMatch(/Default.* On +›On/);
+        if (columns! >= 40) expect(frame).toMatch(/Default.* On +› On/);
       }
       input("\x1b");
       expect(updateSelection).not.toHaveBeenCalled();
       input(" "); expect(render()).toMatch(/\[ \] Default.* +Global/);
       input("\r"); input("\x1b[6~"); render(); input("\x1b[5~"); input("\x1b");
       input("\t"); render(); input("\x1b[Z"); render();
-      input(" "); input("c");
+      input(" "); input("\x18");
       expect(updateSelection).toHaveBeenLastCalledWith([]);
       input("\x1b"); expect(close).toHaveBeenCalledExactlyOnceWith(); expect(enabled).toBe(true);
       expect(setProjectDefault).toHaveBeenCalledTimes(1);
@@ -78,7 +78,7 @@ describe.each(["regular", "fullscreen"] as const)("preference selection terminal
       back() {}, session: { read: () => [], override: () => undefined, change: () => undefined },
     }, "session");
     const frame = () => { tui.renderNow(); return panel.render(100).map(stripVTControlCharacters); };
-    const row = (lines: string[]) => lines.findIndex((line) => line.includes("›Off") || /^\s*› Default/.test(line));
+    const row = (lines: string[]) => lines.findIndex((line) => /› (?:On|Off|Inherit)\b/.test(line));
     try {
       tui.addChild(panel); tui.setFocus(panel); tui.start(); await flushPromises();
       const list = frame();

@@ -59,7 +59,7 @@ export function renderBackgroundStatus(status: BackgroundSummary, width: number,
   const separator = theme.fg("muted", " · ");
   const brand = theme.fg("text", theme.bold(t("Refine")));
   const key = sanitizeTerminalText(status.openHint).replace(/\n/g, " ").trim();
-  const open = formatKeyHint([key, neutral ? t("Refine · /refine Tasks") : t("Open")], theme);
+  const open = formatKeyHint([key, neutral ? t("Refine · /refine Prompts") : t("Open")], theme);
   const entries = ([
     { count: status.running, label: "running", compact: "run", color: "text", priority: 4 },
     { count: status.queued, label: "queued", compact: "queue", color: "muted", priority: 1 },

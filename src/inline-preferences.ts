@@ -213,7 +213,7 @@ export class InlinePreferences {
     else if (key === "p" && this.options.manage !== false) return "manage";
     else if (this.keys.matches(data, "tui.input.submit")) return "submit";
     else if (key === "/") position.searching = true;
-    else if (key === "c") this.notice = target.save(target.include ? target.selected.filter((entry) => !target.include!(entry)) : []) ?? "";
+    else if (key === "ctrl+x") this.notice = target.save(target.include ? target.selected.filter((entry) => !target.include!(entry)) : []) ?? "";
     else {
       const entry = this.highlighted(target, position);
       const entries = this.entries(target, position);
@@ -365,7 +365,7 @@ export class InlinePreferences {
       if (result.length < height) onRow?.(key, result.length);
       result.push(renderPreferenceRow({ width, name: local?.name ?? item.name, scope: item.scope,
         selected: !!local, focused: active, cursor: active ? "›" : current ? "·" : " ", warning: warning || undefined,
-        showStatus: false, prefixColor: simple && active ? "accent" : "text", checkedAccent: simple, hideSource: simple }, this.theme));
+        showStatus: false, prefixColor: active ? "accent" : "muted", checkedAccent: simple, hideSource: simple }, this.theme));
       if (spacious) {
         const summary = showDescription ? (local ?? item).metadata?.description : undefined;
         const detail = summary ? truncateToWidth(`      ${muted(summary.replace(/\s+/gu, " "))}`, width, "…") : "";

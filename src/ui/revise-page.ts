@@ -2,10 +2,10 @@ import { parseKey, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } fro
 import { t } from "../i18n/index.js";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { focusLabel, panelHeader, type PanelLayoutProvider } from "../panel-layout.js";
-import { fittingKeyHints, type KeyHint } from "../key-hints.js";
+import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, fittingKeyHints, hintSeparator, type KeyHint } from "../key-hints.js";
 import type { PromptInput } from "../prompt-input.js";
 import { requirementsDocument } from "./requirements-document.js";
-import { sanitizeTerminalText } from "../presentation.js";
+import { formatCount, sanitizeTerminalText } from "../presentation.js";
 import type { RevisionInput } from "../context.js";
 import { composeRevision, promptInstructions, resultNoteRequests, type RevisionDraft, type SelectedPreference } from "../revision-preferences.js";
 
@@ -147,7 +147,7 @@ export class RevisePage {
     }
     const hints = fittingKeyHints([["Esc", t("Back")], ["↑↓ / PgUp/PgDn", t("Scroll")]], layout.innerWidth, this.theme);
     const chrome = panelHeader(layout, [this.theme.fg("text", this.theme.bold(t("Full revision requirements"))),
-      this.theme.fg("muted", `${text.length} chars`)], [], hints);
+      this.theme.fg("muted", t("{count} chars", { count: formatCount(text.length) }))], [], hints);
     this.requirementsViewport = chrome.layout.bodyHeight;
     this.requirementsScroll = Math.min(this.requirementsScroll, Math.max(0, this.requirementsCache.lines.length - this.requirementsViewport));
     const body = this.requirementsCache.lines.slice(this.requirementsScroll, this.requirementsScroll + this.requirementsViewport)
@@ -181,11 +181,11 @@ export class RevisePage {
     const controls = [...(visibleWidth(strip) <= layout.innerWidth ? [strip] : tools), inputs];
     const header = [theme.fg("text", theme.bold(title)) + identity, feedback];
     if (layout.headerHeight === 1 && warning) header[0] = feedback;
-    const narrow = layout.innerWidth < 30;
-    const hints: KeyHint[] = [["Esc", layout.innerWidth < 11 ? "" : t("Back")], [narrow ? "^S" : "Ctrl+S", layout.innerWidth >= 18 ? t("Revise") : layout.innerWidth >= 15 ? t("Run") : ""], ["Tab", t("Focus")]];
+    const compact = layout.innerWidth < COMPACT_HINT_WIDTH;
+    const hints: KeyHint[] = [["Esc", layout.innerWidth < 11 ? "" : t("Back")], [compactKey("Ctrl+S", compact), layout.innerWidth >= 18 ? t("Revise") : layout.innerWidth >= 15 ? t("Run") : ""], ["Tab", t("Focus")]];
     if (canInline) hints.push(["Ctrl+E", inline ? t("Editor only") : t("Show source")]);
-    hints.push(["Enter", this.revisionFocus === "input" ? t("Newline") : this.revisionFocus === "preferences" ? t("Preferences") : t("Review")]);
-    const chrome = panelHeader(inline ? { ...layout, topSeparatorHeight: 0 } : layout, header, [], fittingKeyHints(hints, layout.innerWidth, theme, narrow ? " " : " · "));
+    hints.push([compactKey("Enter", compact), this.revisionFocus === "input" ? t("Newline") : this.revisionFocus === "preferences" ? t("Preferences") : t("Review")]);
+    const chrome = panelHeader(inline ? { ...layout, topSeparatorHeight: 0 } : layout, header, [], fittingKeyHints(hints, layout.innerWidth, theme, hintSeparator(layout.innerWidth < COMPACT_SEPARATOR_WIDTH)));
     const { bodyHeight } = chrome.layout;
     const editorHeight = inline ? Math.min(10, Math.max(5, Math.floor(bodyHeight * 0.3))) : bodyHeight;
     const activeControl = this.revisionFocus === "preferences" ? preferences! : this.revisionFocus === "requirements" ? review : inputs;

@@ -62,7 +62,7 @@ describe("project defaults through the extension", () => {
     h.panelInput("n"); h.panelInput("Existing draft"); h.panelInput("\x13");
     const output = () => h.panelLines(100).join("\n");
     h.panelInput("p"); await vi.waitFor(() => expect(output()).not.toContain("Working…"));
-    expect(output()).toContain("Space Toggle · Enter Read · → Defaults");
+    expect(output()).toContain("Space Toggle · Enter Read · / Search · → Defaults");
     await cycleProject(h, entry.name, "On");
     expect(output()).toMatch(/\[ \] Default 中文😀 +(?:Project|Global)/);
     expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: true }]);
@@ -74,7 +74,7 @@ describe("project defaults through the extension", () => {
     h.panelInput("n"); h.panelInput("One request without defaults"); h.panelInput("\x13");
     expect(output()).toContain("Preferences · 1 selected");
     h.panelInput("\t"); await vi.waitFor(() => expect(output()).not.toContain("Loading preferences…"));
-    h.panelInput("c"); expect(output()).toContain("Selected · 0");
+    h.panelInput("\x18"); expect(output()).toContain("Selected · 0");
     h.panelInput("\r"); await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(1);
     const first = JSON.parse((h.complete.mock.calls[0] as any[])[1].messages[0].content[0].text);
@@ -107,7 +107,7 @@ describe("project defaults through the extension", () => {
     h.panelInput("r"); expect(output()).toMatch(/\[x\] Inherited item +(?:Project|Global)/);
     h.panelInput(" "); findPreference(h, manual.name);
     h.resize(10);
-    expect(output(24)).toMatch(/Esc[\s\S]*Space.*→/);
+    expect(output(24)).toMatch(/Space[\s\S]*→.*Esc/);
     h.panelInput(" ");
     expect(output(24)).toContain("1 selected"); expect(output(24)).toContain("[x]");
     h.resize(40);
@@ -186,7 +186,7 @@ describe("project defaults through the extension", () => {
     const output = () => h.panelLines(100).join("\n");
     expect(output()).toContain("Preferences · 1 selected");
     h.panelInput("p"); await vi.waitFor(() => expect(output()).not.toContain("Working…"));
-    h.panelInput("c"); expect(output()).toContain("0 selected");
+    h.panelInput("\x18"); expect(output()).toContain("0 selected");
     h.panelInput("\x1b");
     expect(output()).toContain("Preferences · 0 selected");
     // Reopening and library refresh cannot reapply defaults to this existing draft.
@@ -224,7 +224,7 @@ describe("project defaults through the extension", () => {
     expect(output()).toContain("Enter Refine");
     h.panelInput("\r"); await flushPromises(); expect(h.complete).not.toHaveBeenCalled();
     expect(output()).toContain("Editing requirements exceed 100 characters");
-    h.panelInput("r"); h.panelInput("c"); h.panelInput("\x1b");
+    h.panelInput("r"); h.panelInput("\x18"); h.panelInput("\x1b");
     h.panelInput("\r"); await flushPromises(); expect(h.complete).toHaveBeenCalledTimes(1);
     h.panelInput("q"); await view;
   });

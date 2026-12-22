@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { t } from "../i18n/index.js";
 import { parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { fittingKeyHints } from "../key-hints.js";
+import { COMPACT_SEPARATOR_WIDTH, fittingKeyHints, hintSeparator, type KeyHint } from "../key-hints.js";
 import { PREFERENCE_SOURCE_LABELS as scopeLabel } from "../preference-row.js";
 import { DelayedProgress } from "./delayed-progress.js";
 import type { PreferenceClicks } from "./preference-navigation.js";
@@ -132,24 +132,30 @@ export class PreferenceDefaultsView {
   }
 
   hints(width: number, theme: Theme): string {
-    return fittingKeyHints(width < 32 ? [["←", ""], ["Space", ""], ["Tab", ""], ["↑↓", ""]]
-      : [["←", "Back"], ["Tab", "Column"], ["Space", "Change"], ["↑↓", "Browse"]], width, theme);
+    const back: KeyHint = width >= 54 ? ["←/Esc", "Library"] : ["Esc", width >= 24 ? "Back" : ""];
+    const change: KeyHint = ["Space", width >= 30 ? "Change" : ""];
+    const column: KeyHint = ["Tab", width >= 36 ? "Column" : ""];
+    return fittingKeyHints([back, change, column, ["↑↓", "Move"]], width, theme, hintSeparator(width < COMPACT_SEPARATOR_WIDTH));
   }
 
   render(width: number, height: number, theme: Theme, clicks: PreferenceClicks, x: number, y: number): string[] {
     if (height < 1) return [];
     const { entries, library } = this.entries();
     this.highlight(entries);
+    const entry = entries[this.index];
+    const focused = entry && this.focusedScope(entry);
+    const scope = focused ? scopeLabel[focused] : "Read-only";
+    const timing = [`${scope} · Saves immediately · Applies to future drafts`,
+      `${scope} · Saves now · Future drafts`, `${scope} · Saves now`, scope];
     const errors = Object.values(library.errors);
     const warning = this.feedback?.color === "error" ? this.feedback.text : errors.length ? errors.join(" · ") : "";
     const feedback = this.progress.visible ? theme.fg("muted", t("Saving default…"))
       : warning ? theme.fg("error", width < 3 ? "⚠" : `⚠ ${sanitizeTerminalText(warning)}`)
       : this.feedback ? theme.fg(this.feedback.color, this.feedback.text)
-      : entries[this.index] ? theme.fg("muted", `${scopeLabel[entries[this.index]!.scope]} entry · Applies to future drafts`) : "";
+      : entry ? theme.fg("muted", focused ? timing.find(label => visibleWidth(label) <= width) ?? scope : scope) : "";
     if (!entries.length) return [truncateToWidth(feedback || theme.fg("muted", this.loading() ? t("Loading preferences…") : t("No defaults to manage.")), width, "…")];
 
     if (height === 1 && warning) return [truncateToWidth(feedback, width, "…")];
-    const focused = this.focusedScope(entries[this.index]!);
     const columns = width >= 29 ? scopes.filter((scope) => scope === "project" ? this.repository.setProjectDefault : this.repository.setGlobalDefault)
       : [focused ?? this.preferredScope];
     const nameWidth = Math.min(NAME_WIDTH, Math.max(0, width - columns.reduce((sum, scope) => sum + cellWidths[scope], 0)));
@@ -158,15 +164,15 @@ export class PreferenceDefaultsView {
       return clipped + " ".repeat(Math.max(0, size - visibleWidth(clipped)));
     };
     const header = theme.fg("muted", fit("  Preference", nameWidth)) +
-      columns.map((scope) => theme.fg("muted", fit(` ${scopeLabel[scope]}`, cellWidths[scope]))).join("");
+      columns.map((scope) => theme.fg("muted", fit(`  ${scopeLabel[scope]}`, cellWidths[scope]))).join("");
     const showHeader = height >= 2;
     const showFeedback = height >= 3;
     const fullName = sanitizeTerminalText(entries[this.index]!.name).replaceAll("\n", " ");
     const detailBudget = Math.max(0, height - Number(showHeader) - 1);
-    const nameLines = visibleWidth(fullName) + 2 > nameWidth
+    const nameLines = visibleWidth(fullName) + 3 > nameWidth
       ? wrapTextWithAnsi(fullName, width).map(line => theme.fg("text", line)) : [];
     const details = showFeedback ? (warning || this.feedback || this.progress.visible
-      ? [feedback, ...nameLines] : [...nameLines, feedback]).slice(0, detailBudget) : [];
+      ? [feedback, ...nameLines] : [...nameLines.slice(0, detailBudget - 1), feedback]).slice(0, detailBudget) : [];
     this.viewport = height - Number(showHeader) - details.length;
     this.top = Math.max(0, Math.min(this.index, Math.max(this.top, this.index - this.viewport + 1), Math.max(0, entries.length - this.viewport)));
     const rows = entries.slice(this.top, this.top + this.viewport).map((entry, i) => {
@@ -174,7 +180,8 @@ export class PreferenceDefaultsView {
       const current = index === this.index;
       const row = y + Number(showHeader) + i;
       const allowed = !this.saving && !this.loading();
-      const name = fit(`${current ? "› " : "  "}${sanitizeTerminalText(entry.name).replace(/\n/g, " ")}`, nameWidth);
+      const prefix = current && !focused ? "› " : "  ";
+      const name = nameWidth ? fit(prefix + sanitizeTerminalText(entry.name).replaceAll("\n", " "), nameWidth - 1) + " " : "";
       const select = (scope?: PreferenceScope) => {
         if (index !== this.index) this.feedback = undefined;
         this.move(entries, index);
@@ -190,9 +197,9 @@ export class PreferenceDefaultsView {
         const size = cellWidths[scope];
         if (allowed && editable) clicks.add(col, row, Math.min(size, width - col + x), () => select(scope));
         col += size;
-        const value = fit(label, size - 1);
-        return rowCell(active ? theme.fg("accent", "›") + theme.fg("accent", theme.bold(value))
-          : " " + theme.fg(editable ? "text" : "muted", value));
+        const value = fit(label, size - 2);
+        return rowCell(active ? theme.fg("accent", "›") + " " + theme.fg("text", theme.bold(value))
+          : "  " + theme.fg(editable ? "text" : "muted", value));
       }).join("");
     });
     const result = [...(showHeader ? [!showFeedback && warning ? feedback : header] : []), ...rows];
