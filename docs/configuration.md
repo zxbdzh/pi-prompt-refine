@@ -2,6 +2,10 @@
 
 配置位于 Pi agent 目录的 `prompt-refine.json`，受 `PI_CODING_AGENT_DIR` 影响。编辑前参见[可复制的配置示例](../examples/prompt-refine.json)。字段范围、默认值和迁移见[配置实现](../src/config.ts)。手工保存后在 Pi 运行 `/reload`。
 
+## 界面语言
+
+在配置文件顶层设置 `"locale": "zh-CN"` 可启用简体中文。设为 `"en"` 或移除该字段可恢复英文。其他值会触发警告并使用英文。未翻译的界面文字仍显示英文。
+
 ## Settings 面板
 
 执行 `/refine settings` 打开设置。用 ↑／↓ 浏览 **Context**、**Optimizer** 和 **Interface** 的设置项，可用 Tab 切换分组。Enter／Space 操作高亮项，PgUp／PgDn 阅读详情。打开数值项后，可直接输入，也可按 Tab 切到预设，用方向键浏览，再按 Enter／Space 把高亮预设填入数值栏。实心圆表示数值栏当前的值，`›` 表示焦点。Esc 从预设返回数值，从数值取消编辑并返回列表。聚焦数值时，Enter 暂存。编辑页按 Ctrl+S 保存数值栏里的值和其他暂存修改，不会采用仅高亮的预设。设置列表用 `*` 标出等待 Ctrl+S 保存的行。即使已切回 **Prompts**，按 Esc 退出工作台前也会询问是否放弃暂存修改。选 `n` 可回到设置继续编辑。

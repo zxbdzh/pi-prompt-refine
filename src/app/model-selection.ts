@@ -128,7 +128,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
         if (draft) return `Thinking: ${level}`;
         const source = !thinkingEdits.has(modelKey(model)) && (remembered(model) ?? savedThinking[modelKey(model)]) !== undefined
           ? t("Last used for this model") : thinkingSource(override, sessionThinking);
-        return `${t("Thinking: ")}${level} · ${source}`;
+        return `Thinking: ${level} · ${source}`;
       };
       const rebuild = () => {
         const previous = list?.getSelectedItem()?.value;

@@ -84,9 +84,10 @@ function searchLine(search: Input, status: string, width: number, theme: Theme):
 }
 
 function pickerActions(width: number, count: number, room: number, theme: Theme, focused: boolean, selected: boolean, preview: boolean): string {
+  const compact = width < (selected && !preview ? 34 : 24);
   const compactKeys = width < COMPACT_HINT_WIDTH;
   const separator = hintSeparator(width < COMPACT_SEPARATOR_WIDTH);
-  const back: KeyHint = ["Esc", preview ? (width >= 17 ? t("Back") : "") : !compactKeys && (!selected || width >= 46) ? t("Back") : ""];
+  const back: KeyHint = ["Esc", preview ? (width >= 17 ? t("Back") : "") : !compact && (!selected || width >= 46) ? t("Back") : ""];
   if (preview) return fittingKeyHints([back, ["↑↓", t("Scroll")], ["PgUp/PgDn", t("Page")]], width, theme, separator);
   const canBrowse = count > 0 && room > 0;
   const select = compactKeys ? (width >= 14 ? `↵ ${t("Select")}` : "↵") : t("Enter Select");

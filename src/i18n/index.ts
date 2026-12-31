@@ -31,10 +31,10 @@ export function currentLocale(): Locale {
 }
 
 export function t(template: string, params?: Readonly<Record<string, string | number>>): string {
-  const translated = active === "en" ? template : catalogs[active][template] ?? template;
+  const translated = active !== "en" && Object.hasOwn(catalogs[active], template) ? catalogs[active][template] : template;
   if (!params) return translated;
   return translated.replace(/\{(\w+)\}/g, (match, name: string) => {
-    const value = params[name];
+    const value = Object.hasOwn(params, name) ? params[name] : undefined;
     return value === undefined ? match : String(value);
   });
 }

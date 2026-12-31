@@ -255,7 +255,6 @@ export class PreviewPanel implements Component {
         { title: t("Reading"), hints: reading },
       ], width, theme), "");
       for (const line of this.shortcutHelp) paragraph(line, "muted");
-      if (!options.canRestore) paragraph(t("Nothing to restore."), "muted");
       const model = options.state.model;
       paragraph(model ? t("Model: {model}", { model: `${model.provider}/${model.id}` }) : t("No model"), "muted");
       paragraph(options.contextLabel, "muted");
@@ -349,7 +348,7 @@ export class PreviewPanel implements Component {
     const pendingRun = options.state.phase === "generating" && !this.referenceOnly;
     const generating = pendingRun && !options.queued;
     const heading = options.accepted
-      ? theme.fg("success", theme.bold(t("✓ Accepted · {time}", { time: options.elapsedSeconds })))
+      ? theme.fg("success", theme.bold(t("✓ Accepted · {time}", { time: `${options.elapsedSeconds}s` })))
       : options.state.phase === "idle" ? "" : resultHeading(options, theme, generating ? runSpinnerFrame() : undefined);
     const header = [theme.fg("text", theme.bold(t("Refine")))];
     const model = options.state.model;

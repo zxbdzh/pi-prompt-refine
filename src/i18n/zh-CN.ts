@@ -927,7 +927,6 @@ export const zhCN: Record<string, string> = {
   "{action} + skill": "{action} + 技能",
   "Continue": "继续",
   "Copy to current": "复制到当前轮次",
-  "Skill short label": "技能短标签",
   "Discard draft options?": "放弃草稿选项？",
   "Keep choices and return to the Pi editor": "保留选择并返回 Pi 编辑器",
   "Fill value": "填入数值",

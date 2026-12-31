@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { createConfigService } from "../../src/app/config-service.js";
+import { parseConfig } from "../../src/config.js";
 import { currentLocale, isLocale, LOCALES, setLocale, t } from "../../src/i18n/index.js";
 import { resultHeading } from "../../src/presentation.js";
 import { formatKeyHint } from "../../src/key-hints.js";
@@ -16,6 +18,8 @@ describe("TUI copy localization", () => {
     setLocale("zh-CN");
     expect(t("Result")).toBe("结果");
     expect(t("No such copy exists.")).toBe("No such copy exists.");
+    expect(t("constructor")).toBe("constructor");
+    expect(t("{toString}", {})).toBe("{toString}");
   });
 
   it("leaves an unfilled placeholder visible instead of dropping it", () => {
@@ -37,6 +41,22 @@ describe("TUI copy localization", () => {
     expect(isLocale("fr")).toBe(false);
     expect(isLocale(undefined)).toBe(false);
   });
+
+  it("loads the configured language, preserves it on unrelated saves and rejects unknown locales", async () => {
+    const invalid = parseConfig({ version: 1, locale: "fr" });
+    expect(invalid.config.locale).toBe("en");
+    expect(invalid.warnings).toContainEqual(expect.stringContaining("locale"));
+
+    const { config } = parseConfig({ version: 1, locale: "zh-CN" });
+    const service = createConfigService(config, {
+      defaultSystemPrompt: "", write: async () => {}, changed() {}, unsaved() {},
+    });
+    expect(t("Result")).toBe("结果");
+    await service.saveContext({ ...service.contextSettings(), timeoutMs: 5000 });
+    expect(service.read().locale).toBe("zh-CN");
+    expect(t("Result")).toBe("结果");
+  });
+
   it("translates shortcut hints at render time", () => {
     const theme = { fg: (_color: string, value: string) => value, bold: (value: string) => value };
     expect(formatKeyHint(["a", "Accept result"], theme)).toBe("a Accept result");

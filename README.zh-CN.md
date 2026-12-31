@@ -38,22 +38,13 @@ pi install npm:pi-prompt-refine
 
 按 `?` 查看快捷键。用 `w` 或 `/refine` 打开工作台，查看历史、并排比较结果、管理偏好或修改设置。
 
-## 使用 Pi Skill
-
 ## 界面语言
 
-界面默认英文，现有配置的行为完全不变。在 `prompt-refine.json` 中加入 `"locale": "zh-CN"` 并重新加载 Pi，即可使用简体中文界面。字典未覆盖的条目会回落英文；发送给优化器的提示词仍使用你自己的语言。字典文件是 `src/i18n/zh-CN.ts`。
+在 Pi agent 目录的 `prompt-refine.json` 中加入 `"locale": "zh-CN"`，运行 `/reload` 即可切换到简体中文。默认语言为英文（`"en"`），未翻译的内容仍显示英文。此设置不改变草稿或优化器指令的语言。
 
-## 详细文档
+## 使用 Pi Skill
 
 在 Quick 按 `s`，空输入框也能用。输入名称或描述中的关键词，筛选当前会话已加载的 Skill。若有本地文件，按 `Tab` 可预览 Markdown。
-
-![Skill picker 中搜索 review 得到三项匹配。焦点在 review-ui，底栏显示 Enter Select 和 Ctrl+S Apply。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/skills.png)
-
-- **先改写**：按 `Enter` 选中 Skill。改写请求不包含该 Skill 的指令。接受时按 `a`，Refine 才把 `/skill:<名称>` 放在改写正文前。
-- **保留原稿**：按 `Ctrl+S`，再按 `y` 确认，直接在原稿前加命令，不调用改写模型。空输入框只填命令。
-
-Pi 只在你发送命令后使用该 Skill。[选择与预览](https://github.com/Steam086/pi-prompt-refine/blob/main/docs/usage.md#使用-pi-skill)
 
 ![Skill picker 中搜索 review 得到三项匹配。焦点在 review-ui，底栏显示 Enter Select 和 Ctrl+S Apply。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/skills.png)
 

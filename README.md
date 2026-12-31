@@ -38,22 +38,13 @@ Each rewrite may use quota or incur charges. The provider receives your draft, s
 
 Press `?` for shortcuts. Use `w` or `/refine` to open Workspace for history, side-by-side comparisons, Preferences and settings.
 
+## Interface language
+
+For Simplified Chinese, add `"locale": "zh-CN"` to `prompt-refine.json` in your Pi agent directory and run `/reload`. English (`"en"`) is the default and the fallback for untranslated text. This setting does not change the language of your draft or the optimizer instructions.
+
 ## Use a Pi skill
 
-## Language
-
-Refine's interface defaults to English, so existing setups behave exactly as before. Add `"locale": "zh-CN"` to `prompt-refine.json` and reload Pi to read the interface in Simplified Chinese. Any string the catalog does not translate falls back to English, and prompts sent to the optimizer keep your own language. The catalog is `src/i18n/zh-CN.ts`.
-
-## Documentation
-
 Press `s` in Quick, even with an empty editor. Search the skills loaded in this session by name or description. Press `Tab` to preview the local Markdown when available.
-
-![The Skill picker shows three matches for “review”, with review-ui highlighted and Enter Select and Ctrl+S Apply in the footer.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/skills.png)
-
-- **Rewrite first:** `Enter` selects the skill without adding its instructions to the rewrite request. Accept with `a` to prefix the result with `/skill:<name>`.
-- **Keep your wording:** Press `Ctrl+S`, then `y` to prefix the current draft without calling the model. A blank editor gets just the command.
-
-Pi uses the skill only when you send the command. [Skill picker details](docs/tui-guide.md#use-a-pi-skill)
 
 ![The Skill picker shows three matches for “review”, with review-ui highlighted and Enter Select and Ctrl+S Apply in the footer.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/skills.png)
 

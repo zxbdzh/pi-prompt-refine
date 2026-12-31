@@ -61,7 +61,7 @@ const isNote = (entry: RevisionPreference) => entry.metadata?.kind === "result";
 const isSavedRequirement = (entry: RevisionPreference) => !isNote(entry);
 
 function heading(info: ReturnType<DraftRequestOptions["model"]>, width: number, theme: Theme, focused: boolean, skill?: string): string {
-  const title = skill ? truncateToWidth(`${t("Skill")}  ${skill}`, Math.min(width, Math.max(16, Math.floor(width / 2))), "…")
+  const title = skill ? truncateToWidth(`s ${t("Skill")}  ${skill}`, Math.min(width, Math.max(16, Math.floor(width / 2))), "…")
     : truncateToWidth(`${focused ? "▪ " : "  "}${t("Refine")}`, width, "…");
   const name = info.selected ? singleLine(info.name) : t("No optimizer model");
   const room = Math.max(0, width - visibleWidth(title) - 2);
@@ -87,7 +87,7 @@ function statusRow(label: string, value: string, primary: KeyHint, width: number
   const hintRoom = room - Math.min(12, visibleWidth(value || t("None")));
   const hints = visibleWidth(full) <= hintRoom ? full : visibleWidth(compact) <= hintRoom ? compact : theme.fg("muted", primary[0]);
   const text = theme.fg(value ? "text" : "dim", truncateToWidth(value || t("None"), room - visibleWidth(hints), "…"));
-  return theme.fg("muted", label.padEnd(labelWidth)) + text
+  return theme.fg("muted", label + " ".repeat(labelWidth - visibleWidth(label))) + text
     + " ".repeat(width - labelWidth - visibleWidth(text + hints)) + hints;
 }
 
@@ -190,7 +190,7 @@ export function mountDraftRequest({ empty, initial, initialTemporary = "", retur
       ...(summaryRoom >= 1 ? [heading(model(), cols, theme, focused, summaryRoom === 1 ? selectedSkill : undefined)] : []),
       ...divider,
       ...(summaryRoom >= 3 || (compactSkill && summaryRoom === 2)
-        ? [statusRow(compactSkill && requirementSummary ? t("Skill short label") : t("Skill"), selectedSkill, skillHint, listWidth, theme)] : []),
+        ? [statusRow(compactSkill && requirementSummary ? `s ${t("Skill")}` : t("Skill"), selectedSkill, skillHint, listWidth, theme)] : []),
       ...(summaryRoom >= 2 && !compactSkill ? [statusRow(t("Requirements"), requirementSummary, [TEMPORARY[0], t("Edit")], listWidth, theme, [SAVED_REQUIREMENTS[0], t("Saved")])] : []),
       ...(empty && bodyRoom > 0 ? [emptyNotice()] : summaryRoom >= 6 ? [""] : []),
       ...(showWarning ? [warning(cols)] : []),

@@ -92,7 +92,8 @@ function formatThinkingStatus(status: string, width: number, theme: Theme, keys:
   const match = /^Thinking(?: level)?: (\S+)(?= · |$)/.exec(text);
   if (!match) return theme.fg("muted", clip(text.replace(/^Thinking level: /, t("Thinking: ")), width));
   const level = match[1]!;
-  const label = visibleWidth(`Thinking: ${level}`) <= width ? t("Thinking: ") : "";
+  const prefix = t("Thinking: ");
+  const label = visibleWidth(prefix + level) <= width ? prefix : "";
   const value = (label ? theme.fg("muted", label) : "") + theme.fg("text", theme.bold(clip(level, width)));
   const note = text.slice(match[0].length);
   const shortcut = keys ? "  " + formatKeyHint([keys, t("Change")], theme) : "";
@@ -152,9 +153,7 @@ export function renderModelPicker(options: ModelPickerOptions, width: number, ro
       keys[0] = ["Esc", ""];
       if (w < 12) keys[1] = ["↵", ""];
     }
-    if (options.thinkingKeys && options.forDraft) keys.push([options.thinkingKeys, t("Thinking")]);
-    keys.push(["↑↓", options.forDraft ? t("Move") : t("Select")]);
-    if (options.thinkingKeys && !options.forDraft) keys.push([options.thinkingKeys, t("Thinking")]);
+    keys.push(["↑↓", t("Move")]);
   }
   const hints = fittingKeyHints(keys, w, theme, separator);
   const tabs = fromSettings ? workspaceTabs(layout, "Settings", theme) : [];
